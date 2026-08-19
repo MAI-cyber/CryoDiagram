@@ -108,6 +108,22 @@ function Editor() {
     [resolveDrop],
   )
 
+  /**
+   * Memoised, and a no-op when the selection is unchanged.
+   *
+   * React Flow re-subscribes whenever this identity changes, so an inline
+   * arrow re-fires the handler on every render; returning the previous array
+   * when the ids already match is what stops that becoming an update loop.
+   */
+  const onSelectionChange = useCallback(({ nodes: picked }: { nodes: Node[] }) => {
+    const ids = picked.map((node) => node.id)
+    setSelected((previous) =>
+      previous.length === ids.length && previous.every((id, i) => id === ids[i])
+        ? previous
+        : ids,
+    )
+  }, [])
+
   const removeSelected = useCallback(() => {
     if (selected.length === 0) return
     setModel((current) => ({
@@ -129,9 +145,7 @@ function Editor() {
         nodes={nodes}
         edges={[]}
         nodeTypes={nodeTypes}
-        onSelectionChange={({ nodes: picked }) =>
-          setSelected((picked as Node[]).map((node) => node.id))
-        }
+        onSelectionChange={onSelectionChange}
         onDrop={onDrop}
         onDragOver={(event) => {
           event.preventDefault()
