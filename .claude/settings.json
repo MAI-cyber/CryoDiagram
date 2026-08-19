@@ -1,0 +1,54 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git log *)",
+      "Bash(git diff *)",
+      "Bash(npm run *)",
+      "Bash(npm install *)"
+    ],
+    "deny": [
+      "Read(//Users/mabdullahijaz/.ssh/**)",
+      "Edit(//Users/mabdullahijaz/.ssh/**)",
+      "Read(//Users/mabdullahijaz/.aws/**)",
+      "Edit(//Users/mabdullahijaz/.aws/**)",
+      "Read(//Users/mabdullahijaz/.gnupg/**)",
+      "Edit(//Users/mabdullahijaz/.gnupg/**)",
+      "Read(//Users/mabdullahijaz/Library/**)",
+      "Edit(//Users/mabdullahijaz/Library/**)",
+      "Read(//Users/mabdullahijaz/Documents/**)",
+      "Edit(//Users/mabdullahijaz/Documents/**)",
+      "Read(//Users/mabdullahijaz/Desktop/**)",
+      "Edit(//Users/mabdullahijaz/Desktop/**)",
+      "Read(//Users/mabdullahijaz/Downloads/**)",
+      "Edit(//Users/mabdullahijaz/Downloads/**)",
+      "Read(//Users/mabdullahijaz/Pictures/**)",
+      "Read(//Users/mabdullahijaz/Movies/**)",
+      "Read(//Users/mabdullahijaz/Music/**)",
+      "Read(//Users/mabdullahijaz/.Trash/**)",
+      "Edit(//Users/mabdullahijaz/.Trash/**)",
+      "Read(//Users/mabdullahijaz/.zsh_history)",
+      "Bash(npx playwright *)",
+      "Bash(npx puppeteer *)",
+      "Bash(playwright *)",
+      "Bash(npm install playwright*)",
+      "Bash(npm i playwright*)",
+      "Bash(npm install puppeteer*)",
+      "Bash(npm i puppeteer*)",
+      "Bash(pip install playwright*)",
+      "Bash(pip3 install playwright*)",
+      "Bash(python3 -m playwright *)",
+      "Bash(find /Users/mabdullahijaz *)",
+      "Bash(find ~ *)",
+      "Bash(ls /Users/mabdullahijaz)",
+      "Bash(ls -la /Users/mabdullahijaz)"
+    ],
+    "additionalDirectories": [
+      "/Users/mabdullahijaz/AI-Workspace",
+      "/Users/mabdullahijaz/CryoDiagram",
+      "/tmp"
+    ]
+  }
+}

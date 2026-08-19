@@ -50,19 +50,17 @@ four need confirming before they become palette entries.
   and again above the TWPA and below the circulator. K&L low-pass. It earns a
   palette entry of its own rather than a Filter variant purely on how often it
   is drawn.
-- **Cu box** — `Cu` with the same low-pass slope. Appears at 4K directly below
-  the HEMT, at MXC below the KL on the readout-in chain, and at the foot of the
-  pump chain — so **not** MXC-only, as an earlier draft of this file claimed.
-  Open question, and it decides a data-model fork: copper powder filter (a
-  component, therefore a node) or copper cable segment (an annotation,
-  therefore an edge property)? The low-pass slope argues for a filter; sitting
-  immediately after the HEMT argues against.
+- **Cu filter** — copper tape filter, for RF and microwave attenuation. A
+  component, therefore a node — the data-model fork this file used to flag is
+  settled. Published figure only: at 4K below the HEMT, at MXC below the KL on
+  the readout-in chain, and at the foot of the pump chain. It does **not**
+  appear on the whiteboard.
 - **IR filter** — `IR` box, on Marie's MXC only. Whiteboard-only; it does not
   appear in the published figure.
 - **Sample / DUT box** — the rectangle holding the chip. A photograph in the
-  published figure, a plain labelled rectangle on both whiteboard fridges.
-  Needs a configurable port count: the published sample takes eight drive lines
-  along the bottom plus a readout pair on the right.
+  published figure, a plain labelled rectangle on both whiteboard fridges. Port
+  count is adjustable; **default 3**, matching the whiteboard. The published
+  figure's eight-drive-line sample is the same component with the count raised.
 
 The `G` box at CP on both whiteboard fridges is **the circulator**, hand-drawn
 — not a new component and not a letter. The published figure draws the same

@@ -31,3 +31,6 @@ dist-ssr/
 
 # Saved diagrams written at runtime (samples live in docs/samples)
 data/
+
+# Claude Code local overrides (machine-specific)
+.claude/settings.local.json

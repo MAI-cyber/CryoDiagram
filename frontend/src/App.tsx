@@ -1,15 +1,17 @@
 import { Background, Controls, MiniMap, ReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
+import { StageBands } from './diagram/StageBands'
+
 /**
- * Scaffold canvas. Proves the React Flow toolchain renders and pans/zooms.
- * The stage bands, component palette, and wiring nodes described in
- * docs/component-library.md are not built yet.
+ * Phase 1: the stage bands a diagram is built on. The palette, the components
+ * and the wiring are not here yet — see docs/component-library.md.
  */
 export default function App() {
   return (
     <div style={{ height: '100%', width: '100%' }}>
-      <ReactFlow nodes={[]} edges={[]} fitView>
+      <ReactFlow nodes={[]} edges={[]} minZoom={0.2} fitView>
+        <StageBands />
         <Background gap={16} />
         <Controls />
         <MiniMap />
