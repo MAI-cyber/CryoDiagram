@@ -1,96 +1,168 @@
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import {
   Background,
   Controls,
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
-  addEdge,
-  useEdgesState,
-  useNodesState,
   useReactFlow,
-  type Connection,
-  type Edge,
+  type Node,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
 import { ComponentNode, type ComponentNodeType } from './diagram/ComponentNode'
 import { Palette } from './diagram/Palette'
 import { StagePlates } from './diagram/StagePlates'
+import { Wires } from './diagram/Wires'
 import { PALETTE_BY_KIND } from './diagram/catalog'
-import { snapY, stageAt } from './diagram/layout'
-import type { ComponentKind } from './diagram/types'
+import { BAND_HEIGHT, columnAt, slotY, wireX } from './diagram/layout'
+import { EMMY, nextComponentId, type DiagramModel, type PlacedComponent } from './diagram/model'
+import { STAGES, type ComponentKind, type Stage } from './diagram/types'
 
-let nextId = 1
+/**
+ * Nodes are derived from the model, never the other way round.
+ *
+ * That is what makes "a component sits on a wire" structural rather than a
+ * rule someone has to remember to enforce: there is no position to set that
+ * is not a (wire, stage, order) slot.
+ */
+function nodesFrom(model: DiagramModel): ComponentNodeType[] {
+  const columnOf = new Map(model.wires.map((wire) => [wire.id, wire.column]))
+  const filled = new Map<string, number>()
+
+  return model.components.map((component) => {
+    const key = `${component.wireId}:${component.stage}`
+    const order = filled.get(key) ?? 0
+    filled.set(key, order + 1)
+
+    const entry = PALETTE_BY_KIND.get(component.kind)
+    const isSample = component.kind === 'sample'
+    const width = isSample ? Math.max(90, (component.portCount ?? 3) * 26 + 24) : 44
+
+    return {
+      id: component.id,
+      type: 'component' as const,
+      position: {
+        x: wireX(columnOf.get(component.wireId) ?? 0) - width / 2,
+        y: slotY(component.stage, order),
+      },
+      draggable: false,
+      data: {
+        kind: component.kind,
+        text: component.text || (entry?.short ?? ''),
+        ports: entry?.ports ?? ['in', 'out'],
+        portCount: component.portCount ?? 3,
+        stage: component.stage,
+      },
+    }
+  })
+}
 
 function Editor() {
-  const [nodes, setNodes, onNodesChange] = useNodesState<ComponentNodeType>([])
-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
+  const [model, setModel] = useState<DiagramModel>(EMMY)
+  const [selected, setSelected] = useState<string[]>([])
+  const [hoverColumn, setHoverColumn] = useState<number | null>(null)
   const { screenToFlowPosition } = useReactFlow()
-  const wrapper = useRef<HTMLDivElement>(null)
 
   const nodeTypes = useMemo(() => ({ component: ComponentNode }), [])
+  const nodes = useMemo(() => nodesFrom(model), [model])
+  const columns = useMemo(() => model.wires.map((wire) => wire.column), [model.wires])
 
-  const onConnect = useCallback(
-    (connection: Connection) => setEdges((current) => addEdge(connection, current)),
-    [setEdges],
+  /** Where a pointer currently sits, as a wire column and a stage. */
+  const resolveDrop = useCallback(
+    (clientX: number, clientY: number) => {
+      const point = screenToFlowPosition({ x: clientX, y: clientY })
+      const column = columnAt(point.x, columns)
+      if (column === null) return null
+      const wire = model.wires.find((w) => w.column === column)
+      if (!wire) return null
+      const stage = stageWithin(point.y, wire)
+      return stage ? { wire, stage } : null
+    },
+    [columns, model.wires, screenToFlowPosition],
   )
 
   const onDrop = useCallback(
     (event: React.DragEvent) => {
       event.preventDefault()
+      setHoverColumn(null)
+
       const kind = event.dataTransfer.getData('application/cryodiagram') as ComponentKind
       const entry = PALETTE_BY_KIND.get(kind)
       if (!entry) return
 
-      const dropped = screenToFlowPosition({ x: event.clientX, y: event.clientY })
-      // A component belongs to a stage, not to a raw y — snap to the band.
-      const stage = stageAt(dropped.y)
+      // Missing every wire is a no-op, not a floating component.
+      const target = resolveDrop(event.clientX, event.clientY)
+      if (!target) return
 
-      setNodes((current) =>
-        current.concat({
-          id: `n${nextId++}`,
-          type: 'component',
-          position: { x: dropped.x - 22, y: snapY(stage) - 22 },
-          data: {
-            kind,
-            text: entry.variants?.[0] ?? entry.short,
-            ports: entry.ports,
-            portCount: entry.defaultPortCount ?? 3,
-            stage,
-          },
-        }),
-      )
+      const placed: PlacedComponent = {
+        id: nextComponentId(),
+        kind,
+        wireId: target.wire.id,
+        stage: target.stage,
+        text: entry.variants?.[0] ?? entry.short,
+        portCount: entry.defaultPortCount,
+      }
+      setModel((current) => ({ ...current, components: [...current.components, placed] }))
     },
-    [screenToFlowPosition, setNodes],
+    [resolveDrop],
   )
 
+  const removeSelected = useCallback(() => {
+    if (selected.length === 0) return
+    setModel((current) => ({
+      ...current,
+      components: current.components.filter((component) => !selected.includes(component.id)),
+    }))
+    setSelected([])
+  }, [selected])
+
   return (
-    <div ref={wrapper} style={{ flex: 1, height: '100%' }}>
+    <div
+      style={{ flex: 1, height: '100%' }}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key === 'Delete' || event.key === 'Backspace') removeSelected()
+      }}
+    >
       <ReactFlow
         nodes={nodes}
-        edges={edges}
+        edges={[]}
         nodeTypes={nodeTypes}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
+        onSelectionChange={({ nodes: picked }) =>
+          setSelected((picked as Node[]).map((node) => node.id))
+        }
         onDrop={onDrop}
         onDragOver={(event) => {
           event.preventDefault()
           event.dataTransfer.dropEffect = 'move'
+          const target = resolveDrop(event.clientX, event.clientY)
+          setHoverColumn(target ? target.wire.column : null)
         }}
-        deleteKeyCode={['Delete', 'Backspace']}
+        onDragLeave={() => setHoverColumn(null)}
+        nodesDraggable={false}
+        nodesConnectable={false}
         minZoom={0.15}
-        defaultViewport={{ x: 300, y: 40, zoom: 0.8 }}
+        defaultViewport={{ x: 300, y: 70, zoom: 0.8 }}
         proOptions={{ hideAttribution: true }}
       >
         <StagePlates />
+        <Wires wires={model.wires} highlight={hoverColumn} />
         <Background gap={25} size={1} color="rgba(17,20,24,0.07)" />
         <Controls />
         <MiniMap pannable zoomable />
       </ReactFlow>
     </div>
   )
+}
+
+/** A stage only counts if the wire actually reaches it. */
+function stageWithin(y: number, wire: { from: Stage; to: Stage }): Stage | null {
+  const index = Math.floor(y / BAND_HEIGHT)
+  const clamped = Math.min(Math.max(index, 0), STAGES.length - 1)
+  const first = STAGES.indexOf(wire.from)
+  const last = STAGES.indexOf(wire.to)
+  return clamped >= first && clamped <= last ? STAGES[clamped] : null
 }
 
 export default function App() {

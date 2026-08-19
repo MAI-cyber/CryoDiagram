@@ -78,3 +78,36 @@ export function snapY(stage: Stage, stages: readonly Stage[] = STAGES): number {
   const index = stages.indexOf(stage)
   return index * BAND_HEIGHT + BAND_HEIGHT / 2
 }
+
+/* ---- wires -------------------------------------------------------------- */
+
+export const WIRE_X0 = 150
+export const WIRE_SPACING = 190
+/** How close a drop has to land to a wire to count as landing on it. */
+export const WIRE_SNAP_RADIUS = 85
+/** Vertical pitch of stacked components sharing one (wire, stage) slot. */
+export const SLOT_PITCH = 54
+
+export function wireX(column: number): number {
+  return WIRE_X0 + column * WIRE_SPACING
+}
+
+/** Top of the first slot in a band — clear of the plate above it. */
+export function slotY(stage: Stage, order: number, stages: readonly Stage[] = STAGES): number {
+  const index = stages.indexOf(stage)
+  return index * BAND_HEIGHT + PLATE_THICKNESS + 24 + order * SLOT_PITCH
+}
+
+/** Nearest wire column to an x, or null if the drop missed every wire. */
+export function columnAt(x: number, columns: readonly number[]): number | null {
+  let best: number | null = null
+  let bestDistance = WIRE_SNAP_RADIUS
+  for (const column of columns) {
+    const distance = Math.abs(x - wireX(column))
+    if (distance <= bestDistance) {
+      bestDistance = distance
+      best = column
+    }
+  }
+  return best
+}

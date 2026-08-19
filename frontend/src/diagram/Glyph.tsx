@@ -61,10 +61,18 @@ export function Glyph({
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
           <rect x={1} y={1} width={42} height={42} {...BOX} />
-          {/* the low-pass slope the figures draw inside every filter box */}
-          <path d="M8 12 L8 30 L36 30" {...LINE} strokeWidth={1.2} />
-          <path d="M8 12 Q24 13 30 30" {...LINE} strokeWidth={1.2} />
-          <Label text={text} size={12} />
+          {/* Low-pass slope kept faint and low, so the label stays readable
+              over it — the figures overlap the two, which turns to mush at
+              the size a palette actually renders. */}
+          <path
+            d="M7 30 L20 30 Q30 30 34 38"
+            stroke="rgba(17,20,24,0.32)"
+            strokeWidth={1.3}
+            fill="none"
+          />
+          <text x={22} y={17} textAnchor="middle" dominantBaseline="central" fontSize={14} fontWeight={700}>
+            {text}
+          </text>
         </svg>
       )
 
@@ -72,8 +80,10 @@ export function Glyph({
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
           <path d="M4 40 L22 4 L40 40 Z" {...BOX} />
-          <text x={22} y={30} textAnchor="middle" fontSize={10} fontWeight={600}>
-            {text}
+          {/* One letter, as the published figure labels its amplifiers —
+              anything longer overruns the triangle. */}
+          <text x={22} y={30} textAnchor="middle" fontSize={15} fontWeight={700}>
+            {text.charAt(0)}
           </text>
         </svg>
       )
@@ -99,8 +109,8 @@ export function Glyph({
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
           <rect x={1} y={1} width={42} height={42} {...BOX} />
-          <path d="M8 10 Q10 32 36 34" {...LINE} strokeWidth={1.2} />
-          <text x={22} y={16} textAnchor="middle" fontSize={9} fontWeight={600} fill="#111418">
+          <path d="M7 28 Q9 38 34 39" stroke="rgba(17,20,24,0.32)" strokeWidth={1.3} fill="none" />
+          <text x={22} y={17} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={700}>
             DC
           </text>
         </svg>
@@ -128,7 +138,7 @@ export function Glyph({
           <rect x={1} y={1} width={42} height={42} {...BOX} />
           <path d="M22 4 L22 22 L38 22" {...LINE} strokeWidth={1.2} />
           <path d="M6 22 q4 -6 8 0 q4 6 8 0" {...LINE} strokeWidth={1.2} />
-          <path d="M18 8 L26 8 M20 12 L24 12" {...LINE} strokeWidth={1.2} />
+
         </svg>
       )
 

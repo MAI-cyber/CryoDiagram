@@ -27,7 +27,7 @@ export function Palette() {
       <Group title="Not in the legend" entries={extra} />
 
       <p style={{ fontSize: 10.5, opacity: 0.55, marginTop: 20, lineHeight: 1.5 }}>
-        Select and press <kbd>Delete</kbd> to remove. Drag from a port to wire.
+        Drop onto a wire to add. Select and press <kbd>Delete</kbd> to remove.
       </p>
     </aside>
   )
@@ -57,6 +57,10 @@ function Group({ title, entries }: { title: string; entries: PaletteEntry[] }) {
 }
 
 function PaletteItem({ entry }: { entry: PaletteEntry }) {
+  // The sample is far wider than the rest; the preview box is fixed and the
+  // glyph scaled to fit it, so every tile is the same size regardless.
+  const scale = entry.kind === 'sample' ? 0.42 : 0.62
+
   return (
     <button
       draggable
@@ -69,19 +73,44 @@ function PaletteItem({ entry }: { entry: PaletteEntry }) {
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        gap: 3,
-        padding: '7px 3px',
+        justifyContent: 'flex-start',
+        gap: 2,
+        height: 62,
+        padding: '5px 2px',
         background: 'white',
         border: '1px solid rgba(17,20,24,0.14)',
         borderRadius: 6,
         cursor: 'grab',
         font: 'inherit',
+        overflow: 'hidden',
       }}
     >
-      <span style={{ transform: 'scale(0.62)', height: 28, lineHeight: 0 }}>
-        <Glyph kind={entry.kind} text={entry.short} portCount={entry.defaultPortCount ?? 3} />
+      <span
+        style={{
+          height: 30,
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          overflow: 'hidden',
+        }}
+      >
+        <span style={{ transform: `scale(${scale})`, lineHeight: 0, flexShrink: 0 }}>
+          <Glyph kind={entry.kind} text={entry.short} portCount={entry.defaultPortCount ?? 3} />
+        </span>
       </span>
-      <span style={{ fontSize: 9.5, opacity: 0.75, textAlign: 'center' }}>{entry.label}</span>
+      <span
+        style={{
+          fontSize: 9,
+          opacity: 0.75,
+          textAlign: 'center',
+          lineHeight: 1.15,
+          width: '100%',
+          overflow: 'hidden',
+        }}
+      >
+        {entry.label}
+      </span>
     </button>
   )
 }
