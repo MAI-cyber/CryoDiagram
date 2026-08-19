@@ -31,7 +31,7 @@ draw all six. The editor should let a diagram declare which stages it shows.
 | MW source | — | circle with a sine | out |
 | Amplifier | HEMT, TWPA | triangle, label inside | in, out (+ pump for TWPA) |
 | IQ mixer | — | circle with a cross | LO, I, Q, RF |
-| Circulator | — | circle with a rotation arrow | 3 ports |
+| Circulator | — | circle with a rotation arrow | in, out, terminated |
 | Isolator | — | box with an up arrow | in, out |
 | Bias T | — | box, dc + ac merge | dc, ac, out |
 | Hybrid | — | diamond | 4 ports |
@@ -41,6 +41,13 @@ draw all six. The editor should let a diagram declare which stages it shows.
 
 ## Additions seen on the whiteboard — confirm before building
 
+The `G`-looking box at CP next to the TWPA on both fridges is not a `G` and is
+not a new component: it is the legend's **circulator**, drawn by hand, where
+the rotation arrow closes into something that reads as a letter. It routes the
+TWPA pump in and the amplified signal out. Nothing to add to the palette — but
+the glyph needs to survive being drawn small, since at diagram scale a circle
+with an arrow in it is exactly what got misread here.
+
 - **KL filter** — `KL` box, appears at MXC on nearly every line in the
   published figure. K&L low-pass. Probably deserves to be its own component
   rather than a Filter variant, given how often it's drawn.
@@ -49,8 +56,6 @@ draw all six. The editor should let a diagram declare which stages it shows.
 - **Sample / DUT box** — the rectangle at the bottom holding the chip. In the
   published figure it's a photograph; the editor wants a labelled box with a
   configurable port count.
-- **`G` box** — appears at CP on both fridges, next to the TWPA. Unlabelled in
-  the legend. Needs a name before it can be a palette entry.
 
 ## Line properties
 
