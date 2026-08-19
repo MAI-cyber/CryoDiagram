@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
 import {
-  Background,
   Controls,
   MiniMap,
   ReactFlow,
@@ -12,6 +11,7 @@ import '@xyflow/react/dist/style.css'
 
 import { ComponentNode, type ComponentNodeType } from './diagram/ComponentNode'
 import { Palette } from './diagram/Palette'
+import { Fridge } from './diagram/Fridge'
 import { StagePlates } from './diagram/StagePlates'
 import { Wires } from './diagram/Wires'
 import { PALETTE_BY_KIND } from './diagram/catalog'
@@ -37,7 +37,8 @@ function nodesFrom(model: DiagramModel): ComponentNodeType[] {
 
     const entry = PALETTE_BY_KIND.get(component.kind)
     const isSample = component.kind === 'sample'
-    const width = isSample ? Math.max(90, (component.portCount ?? 3) * 26 + 24) : 44
+    // Matches the sample glyph's fixed box, so it centres on its wire.
+    const width = isSample ? 120 : 44
 
     return {
       id: component.id,
@@ -160,9 +161,10 @@ function Editor() {
         defaultViewport={{ x: 300, y: 70, zoom: 0.8 }}
         proOptions={{ hideAttribution: true }}
       >
+        <Fridge />
         <StagePlates />
-        <Wires wires={model.wires} highlight={hoverColumn} />
-        <Background gap={25} size={1} color="rgba(17,20,24,0.07)" />
+        <Wires wires={model.wires} links={model.links} highlight={hoverColumn} />
+        
         <Controls />
         <MiniMap pannable zoomable />
       </ReactFlow>

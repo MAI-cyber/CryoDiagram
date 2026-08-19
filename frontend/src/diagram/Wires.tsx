@@ -1,7 +1,7 @@
 import { ViewportPortal } from '@xyflow/react'
 
-import { BAND_HEIGHT, PLATE_THICKNESS, wireX } from './layout'
-import type { Wire } from './model'
+import { BAND_HEIGHT, PLATE_THICKNESS, SLOT_PITCH, slotY, wireX } from './layout'
+import type { Link, Wire } from './model'
 import { STAGES } from './types'
 
 /** Line colour by role — the whiteboard colours per fridge; the editor per role. */
@@ -22,7 +22,18 @@ const ROLE_COLOR: Record<string, string> = {
  * stops at its coldest, so a line that terminates at CP visibly stops there
  * rather than running off the bottom of the fridge.
  */
-export function Wires({ wires, highlight }: { wires: Wire[]; highlight?: number | null }) {
+export function Wires({
+  wires,
+  links = [],
+  highlight,
+}: {
+  wires: Wire[]
+  links?: Link[]
+  highlight?: number | null
+}) {
+  const columnOf = new Map(wires.map((wire) => [wire.id, wire.column]))
+  const colorOf = new Map(wires.map((wire) => [wire.id, ROLE_COLOR[wire.role] ?? '#111418']))
+
   return (
     <ViewportPortal>
       <div style={{ position: 'absolute', top: 0, left: 0, pointerEvents: 'none' }}>
@@ -59,6 +70,29 @@ export function Wires({ wires, highlight }: { wires: Wire[]; highlight?: number 
                 >
                   {wire.name}
                 </text>
+              </g>
+            )
+          })}
+
+          {links.map((link) => {
+            const from = columnOf.get(link.fromWire)
+            const to = columnOf.get(link.toWire)
+            if (from === undefined || to === undefined) return null
+
+            const y = slotY(link.stage, link.order) + SLOT_PITCH / 2 - 8
+            const x1 = wireX(from)
+            const x2 = wireX(to)
+
+            return (
+              <g key={link.id}>
+                <path
+                  d={`M${x1} ${y} L${x2} ${y}`}
+                  stroke={colorOf.get(link.toWire)}
+                  strokeWidth={2}
+                  fill="none"
+                />
+                <circle cx={x1} cy={y} r={3} fill={colorOf.get(link.fromWire)} />
+                <circle cx={x2} cy={y} r={3} fill={colorOf.get(link.toWire)} />
               </g>
             )
           })}

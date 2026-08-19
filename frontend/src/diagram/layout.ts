@@ -13,8 +13,9 @@
 
 import { STAGES, type Stage } from './types'
 
-export const BAND_HEIGHT = 150
-export const CANVAS_WIDTH = 1800
+export const BAND_HEIGHT = 160
+/** Plates span the wiring and a margin, not the whole viewport. */
+export const CANVAS_WIDTH = 700
 export const PLATE_THICKNESS = 9
 /** Width of the label gutter left of the plates, in flow coordinates. */
 export const GUTTER = 250
@@ -86,7 +87,7 @@ export const WIRE_SPACING = 190
 /** How close a drop has to land to a wire to count as landing on it. */
 export const WIRE_SNAP_RADIUS = 85
 /** Vertical pitch of stacked components sharing one (wire, stage) slot. */
-export const SLOT_PITCH = 54
+export const SLOT_PITCH = 62
 
 export function wireX(column: number): number {
   return WIRE_X0 + column * WIRE_SPACING
@@ -95,7 +96,7 @@ export function wireX(column: number): number {
 /** Top of the first slot in a band — clear of the plate above it. */
 export function slotY(stage: Stage, order: number, stages: readonly Stage[] = STAGES): number {
   const index = stages.indexOf(stage)
-  return index * BAND_HEIGHT + PLATE_THICKNESS + 24 + order * SLOT_PITCH
+  return index * BAND_HEIGHT + PLATE_THICKNESS + 28 + order * SLOT_PITCH
 }
 
 /** Nearest wire column to an x, or null if the drop missed every wire. */
@@ -110,4 +111,39 @@ export function columnAt(x: number, columns: readonly number[]): number | null {
     }
   }
   return best
+}
+
+/* ---- background photograph ---------------------------------------------- */
+
+/**
+ * Flange positions within fridge.png (789 x 736), measured by eye.
+ *
+ * The real fridge spaces its plates unevenly and the canvas spaces its bands
+ * evenly, so the photograph is drawn one band at a time — each slice stretched
+ * from the flange above it to the flange below. That keeps every plate in
+ * register instead of letting the whole image drift after the first match.
+ *
+ * Tune these if the backdrop slides relative to the plates.
+ */
+export const FRIDGE_SOURCE_Y: Record<Stage, number> = {
+  RT: 86,
+  '50K': 180,
+  '4K': 348,
+  Still: 505,
+  CP: 600,
+  MXC: 712,
+}
+
+export const FRIDGE_SOURCE_WIDTH = 789
+export const FRIDGE_SOURCE_HEIGHT = 736
+/** Downsample width before scaling back up — this is what pixelates it. */
+export const FRIDGE_PIXEL_WIDTH = 112
+export const FRIDGE_OPACITY = 0.5
+
+/** Source slice for one band: [top, bottom] in image pixels. */
+export function fridgeSlice(stage: Stage, stages: readonly Stage[] = STAGES): [number, number] {
+  const index = stages.indexOf(stage)
+  const top = FRIDGE_SOURCE_Y[stage]
+  const next = stages[index + 1]
+  return [top, next ? FRIDGE_SOURCE_Y[next] : FRIDGE_SOURCE_HEIGHT]
 }

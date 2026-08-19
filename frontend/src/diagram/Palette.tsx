@@ -96,7 +96,7 @@ function PaletteItem({ entry }: { entry: PaletteEntry }) {
         }}
       >
         <span style={{ transform: `scale(${scale})`, lineHeight: 0, flexShrink: 0 }}>
-          <Glyph kind={entry.kind} text={entry.short} portCount={entry.defaultPortCount ?? 3} />
+          <Glyph kind={entry.kind} text={entry.short} />
         </span>
       </span>
       <span

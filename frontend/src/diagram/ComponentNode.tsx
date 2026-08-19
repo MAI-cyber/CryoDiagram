@@ -37,7 +37,7 @@ export function ComponentNode({ data, selected }: NodeProps<ComponentNodeType>) 
         borderRadius: 2,
       }}
     >
-      <Glyph kind={data.kind} text={data.text} portCount={data.portCount} />
+      <Glyph kind={data.kind} text={data.text} />
 
       {isSample
         ? ports.map((port, index) => (

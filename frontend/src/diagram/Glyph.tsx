@@ -1,88 +1,90 @@
 /**
- * Component glyphs, drawn to match the published legend.
+ * Component glyphs, drawn against the published legend.
  *
- * Two of the legend's own glyphs collide — the LP filter and the directional
- * coupler are both a box with a falling curve, separable in print only by
- * context. They are labelled here rather than redrawn, so a diagram stays
- * readable at the scale it is actually viewed at.
+ * Two rules learned from seeing these rendered small: linework and labels do
+ * not share the same space, and a symbol that needs a word to be identified is
+ * not carrying its own weight. The legend overlaps text with its slopes, which
+ * is fine at print size and mush at 44px.
  */
 
 import type { ComponentKind } from './types'
 
-const BOX = { fill: 'white', stroke: '#111418', strokeWidth: 1.6 }
-const LINE = { stroke: '#111418', strokeWidth: 1.6, fill: 'none' }
+const INK = '#111418'
+const BOX = { fill: 'white', stroke: INK, strokeWidth: 1.6 }
+const LINE = { stroke: INK, strokeWidth: 1.5, fill: 'none' }
+const THIN = { stroke: INK, strokeWidth: 1.2, fill: 'none' }
 
-function Label({ text, size = 13 }: { text: string; size?: number }) {
-  return (
-    <text
-      x={22}
-      y={22}
-      textAnchor="middle"
-      dominantBaseline="central"
-      fontSize={size}
-      fontWeight={600}
-      fill="#111418"
-    >
-      {text}
-    </text>
-  )
+/** Resistive squiggle, as the legend marks every attenuator. */
+function Squiggle({ x }: { x: number }) {
+  return <path d={`M${x} 9 l3.5 3.5 l-7 3.5 l7 3.5 l-7 3.5 l7 3.5 l-3.5 3.5`} {...THIN} />
 }
 
-/** The zigzag that marks an attenuator in the legend. */
-function Zigzag() {
-  return <path d="M6 8 l4 4 l-4 4 l4 4 l-4 4 l4 4 l-4 4" {...LINE} strokeWidth={1.2} />
-}
-
-export function Glyph({
-  kind,
-  text,
-  portCount = 3,
-}: {
-  kind: ComponentKind
-  text: string
-  portCount?: number
-}) {
+export function Glyph({ kind, text }: { kind: ComponentKind; text: string }) {
   switch (kind) {
+    // Box, value centred, squiggle down each edge — clear of the number.
     case 'attenuator':
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
           <rect x={1} y={1} width={42} height={42} {...BOX} />
-          <Zigzag />
-          <text x={26} y={22} textAnchor="middle" dominantBaseline="central" fontSize={14} fontWeight={600}>
+          <Squiggle x={7} />
+          <Squiggle x={40} />
+          <text
+            x={22}
+            y={22}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={15}
+            fontWeight={700}
+            fill={INK}
+          >
             {text}
           </text>
         </svg>
       )
 
-    case 'filter':
+    // Legend draws the response curve alone — no lettering inside the box.
+    case 'filter': {
+      const highPass = text.toUpperCase() === 'HP'
+      return (
+        <svg width={44} height={44} viewBox="0 0 44 44">
+          <rect x={1} y={1} width={42} height={42} {...BOX} />
+          {highPass ? (
+            <path d="M9 34 Q26 34 30 10" {...LINE} />
+          ) : (
+            <path d="M9 12 Q26 12 30 34" {...LINE} />
+          )}
+        </svg>
+      )
+    }
+
+    // Same box, but these are identified by name in the figures, so the label
+    // sits above an abbreviated curve rather than across it.
     case 'kl_filter':
     case 'cu_filter':
     case 'ir_filter':
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
           <rect x={1} y={1} width={42} height={42} {...BOX} />
-          {/* Low-pass slope kept faint and low, so the label stays readable
-              over it — the figures overlap the two, which turns to mush at
-              the size a palette actually renders. */}
-          <path
-            d="M7 30 L20 30 Q30 30 34 38"
-            stroke="rgba(17,20,24,0.32)"
-            strokeWidth={1.3}
-            fill="none"
-          />
-          <text x={22} y={17} textAnchor="middle" dominantBaseline="central" fontSize={14} fontWeight={700}>
+          <text
+            x={22}
+            y={17}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={14}
+            fontWeight={700}
+            fill={INK}
+          >
             {text}
           </text>
+          <path d="M9 28 Q22 28 26 37" {...THIN} />
         </svg>
       )
 
     case 'amplifier':
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
-          <path d="M4 40 L22 4 L40 40 Z" {...BOX} />
-          {/* One letter, as the published figure labels its amplifiers —
-              anything longer overruns the triangle. */}
-          <text x={22} y={30} textAnchor="middle" fontSize={15} fontWeight={700}>
+          <path d="M5 39 L22 6 L39 39 Z" {...BOX} />
+          <text x={22} y={31} textAnchor="middle" fontSize={14} fontWeight={700} fill={INK}>
             {text.charAt(0)}
           </text>
         </svg>
@@ -92,16 +94,19 @@ export function Glyph({
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
           <rect x={1} y={1} width={42} height={42} {...BOX} />
-          <path d="M22 34 L22 12 M16 18 L22 11 L28 18" {...LINE} />
+          <path d="M22 35 L22 12" {...LINE} />
+          <path d="M16 19 L22 11 L28 19 Z" fill={INK} />
         </svg>
       )
 
+    // Circle with a closed rotation arrow — the mark that reads as "G" when
+    // it is drawn open by hand.
     case 'circulator':
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
           <circle cx={22} cy={22} r={20} {...BOX} />
-          <path d="M22 10 A12 12 0 1 1 12 16" {...LINE} />
-          <path d="M16 8 L22 10 L20 16" {...LINE} />
+          <path d="M22 9 A13 13 0 1 1 11 21" {...LINE} />
+          <path d="M17 6 L23 9.5 L17 13 Z" fill={INK} />
         </svg>
       )
 
@@ -109,18 +114,17 @@ export function Glyph({
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
           <rect x={1} y={1} width={42} height={42} {...BOX} />
-          <path d="M7 28 Q9 38 34 39" stroke="rgba(17,20,24,0.32)" strokeWidth={1.3} fill="none" />
-          <text x={22} y={17} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={700}>
-            DC
-          </text>
+          <path d="M6 14 L38 14" {...LINE} />
+          <path d="M6 30 L38 30" {...LINE} />
+          <path d="M13 14 Q22 22 31 30" {...THIN} />
         </svg>
       )
 
     case 'hybrid':
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
-          <path d="M22 2 L42 22 L22 42 L2 22 Z" {...BOX} />
-          <Label text="H" size={13} />
+          <path d="M22 3 L41 22 L22 41 L3 22 Z" {...BOX} />
+          <path d="M13 22 L31 22 M22 13 L22 31" {...THIN} />
         </svg>
       )
 
@@ -128,17 +132,20 @@ export function Glyph({
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
           <circle cx={22} cy={22} r={20} {...BOX} />
-          <path d="M9 9 L35 35 M35 9 L9 35" {...LINE} />
+          <path d="M8.5 8.5 L35.5 35.5 M35.5 8.5 L8.5 35.5" {...LINE} />
         </svg>
       )
 
+    // Through line, capacitor on the ac arm, inductor down the dc arm.
     case 'bias_t':
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
           <rect x={1} y={1} width={42} height={42} {...BOX} />
-          <path d="M22 4 L22 22 L38 22" {...LINE} strokeWidth={1.2} />
-          <path d="M6 22 q4 -6 8 0 q4 6 8 0" {...LINE} strokeWidth={1.2} />
-
+          <path d="M5 16 L16 16 M20 16 L39 16" {...LINE} />
+          <path d="M16 10 L16 22 M20 10 L20 22" {...LINE} />
+          <path d="M28 16 L28 26" {...THIN} />
+          <path d="M25 27 q3 -3 6 0 q-3 3 -6 0 M25 32 q3 -3 6 0 q-3 3 -6 0" {...THIN} />
+          <path d="M28 36 L28 39" {...THIN} />
         </svg>
       )
 
@@ -146,39 +153,64 @@ export function Glyph({
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
           <circle cx={22} cy={22} r={20} {...BOX} />
-          <path d="M10 22 q6 -12 12 0 q6 12 12 0" {...LINE} />
+          <path d="M10 22 q6 -13 12 0 q6 13 12 0" {...LINE} />
         </svg>
       )
 
     case 'dc_source':
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
-          <rect x={1} y={10} width={42} height={24} {...BOX} />
-          <path d="M18 15 L18 29 M26 18 L26 26" {...LINE} />
-          <path d="M4 22 L18 22 M26 22 L40 22" {...LINE} strokeWidth={1.2} />
+          <rect x={1} y={1} width={42} height={42} {...BOX} />
+          <path d="M4 22 L18 22 M26 22 L40 22" {...THIN} />
+          <path d="M18 12 L18 32" {...LINE} strokeWidth={2.2} />
+          <path d="M26 17 L26 27" {...LINE} />
         </svg>
       )
 
     case 'spectrum_analyzer':
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
-          <rect x={1} y={1} width={42} height={42} fill="#eceff2" stroke="#111418" strokeWidth={1.6} />
-          <Label text="SA" />
+          <rect x={1} y={1} width={42} height={42} fill="#eceff2" stroke={INK} strokeWidth={1.6} />
+          <text
+            x={22}
+            y={22}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={13}
+            fontWeight={700}
+            fill={INK}
+          >
+            SA
+          </text>
         </svg>
       )
 
+    // A plain box, as asked — the chip is a labelled rectangle, not a diagram.
     case 'sample': {
-      const width = Math.max(90, portCount * 26 + 24)
-      const spacing = width / (portCount + 1)
+      const width = 120
+      const height = 52
       return (
-        <svg width={width} height={56} viewBox={`0 0 ${width} 56`}>
-          <rect x={2} y={2} width={width - 4} height={52} fill="white" stroke="#111418" strokeWidth={2.4} />
-          <text x={width / 2} y={30} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={600}>
-            {text}
+        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+          <rect
+            x={2}
+            y={2}
+            width={width - 4}
+            height={height - 4}
+            fill="white"
+            stroke={INK}
+            strokeWidth={2.4}
+          />
+          <text
+            x={width / 2}
+            y={height / 2}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={13}
+            fontWeight={700}
+            fill={INK}
+          >
+            {text || 'DUT'}
           </text>
-          {Array.from({ length: portCount }, (_, i) => (
-            <circle key={i} cx={spacing * (i + 1)} cy={2} r={3} fill="#111418" />
-          ))}
         </svg>
       )
     }
@@ -187,7 +219,9 @@ export function Glyph({
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
           <rect x={1} y={1} width={42} height={42} {...BOX} />
-          <Label text={text} size={11} />
+          <text x={22} y={22} textAnchor="middle" dominantBaseline="central" fontSize={11}>
+            {text}
+          </text>
         </svg>
       )
   }

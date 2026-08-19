@@ -31,10 +31,27 @@ export interface PlacedComponent {
   portCount?: number
 }
 
+/**
+ * A horizontal run between two wires.
+ *
+ * The whiteboard does not keep its lines straight — the pump turns into the
+ * circulator, and the chip hands its output across to the readout line. A link
+ * is that turn: down the source wire, across, and up or down into the target.
+ */
+export interface Link {
+  id: string
+  fromWire: string
+  toWire: string
+  stage: Stage
+  /** Slot row the crossing sits at, so it clears the components in that band. */
+  order: number
+}
+
 export interface DiagramModel {
   name: string
   wires: Wire[]
   components: PlacedComponent[]
+  links: Link[]
 }
 
 let seq = 0
@@ -79,5 +96,11 @@ export const EMMY: DiagramModel = {
 
     // the chip
     { id: 'e13', kind: 'sample', wireId: 'ro_in', stage: 'MXC', text: 'DUT', portCount: 3 },
+  ],
+  links: [
+    // pump joins the output chain through the circulator at CP
+    { id: 'k1', fromWire: 'pump', toWire: 'ro_out', stage: 'CP', order: 1 },
+    // the chip hands its output across to the readout line
+    { id: 'k2', fromWire: 'ro_in', toWire: 'ro_out', stage: 'MXC', order: 1 },
   ],
 }
