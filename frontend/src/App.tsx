@@ -16,9 +16,9 @@ import '@xyflow/react/dist/style.css'
 
 import { ComponentNode, type ComponentNodeType } from './diagram/ComponentNode'
 import { Palette } from './diagram/Palette'
-import { StageBands } from './diagram/StageBands'
+import { StagePlates } from './diagram/StagePlates'
 import { PALETTE_BY_KIND } from './diagram/catalog'
-import { BAND_HEIGHT, snapY, stageAt } from './diagram/layout'
+import { snapY, stageAt } from './diagram/layout'
 import type { ComponentKind } from './diagram/types'
 
 let nextId = 1
@@ -81,11 +81,11 @@ function Editor() {
         }}
         deleteKeyCode={['Delete', 'Backspace']}
         minZoom={0.15}
-        defaultViewport={{ x: 40, y: 20, zoom: 0.75 }}
+        defaultViewport={{ x: 300, y: 40, zoom: 0.8 }}
         proOptions={{ hideAttribution: true }}
       >
-        <StageBands />
-        <Background gap={BAND_HEIGHT / 6} color="rgba(17,20,24,0.09)" />
+        <StagePlates />
+        <Background gap={25} size={1} color="rgba(17,20,24,0.07)" />
         <Controls />
         <MiniMap pannable zoomable />
       </ReactFlow>

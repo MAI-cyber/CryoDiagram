@@ -1,12 +1,6 @@
 :root {
-  --stage-rt: #ffffff;
-  --stage-50k: #eaf4fb;
-  --stage-4k: #d6ebf7;
-  --stage-still: #b9dcef;
-  --stage-cp: #93c9e6;
-  --stage-mxc: #64b0da;
   --ink: #111418;
-  --line: #111418;
+  --accent: #1b4b8f;
 
   color-scheme: light;
   font-family: ui-sans-serif, -apple-system, 'Helvetica Neue', Arial, sans-serif;
@@ -22,4 +16,9 @@ body,
 #root {
   height: 100%;
   margin: 0;
+}
+
+/* Light ground, as in cryo_plates.png — wiring drawn over it reads first. */
+.react-flow {
+  background: #ffffff;
 }
