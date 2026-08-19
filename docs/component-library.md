@@ -1,8 +1,9 @@
 # Component library
 
-The palette the editor needs to draw. Taken from the two reference images: the
-published legend (canonical) and the whiteboard photo of *Marie* and *Emmy*
-(additions, marked below — worth confirming before they're built).
+The palette the editor needs to draw, checked against the three images in
+`reference/`: the published legend (canonical for glyphs), the published wiring
+figure (canonical for how a real chain is assembled), and the whiteboard photo
+of *Marie* and *Emmy* (canonical for the look to aim for).
 
 ## Temperature stages
 
@@ -39,23 +40,65 @@ draw all six. The editor should let a diagram declare which stages it shows.
 | Spectrum analyzer | — | box labelled `SA` | in |
 | Directional coupler | — | box with a curve | in, out, coupled |
 
-## Additions seen on the whiteboard — confirm before building
+## Used in the figures, absent from the legend
 
-The `G`-looking box at CP next to the TWPA on both fridges is not a `G` and is
-not a new component: it is the legend's **circulator**, drawn by hand, where
-the rotation arrow closes into something that reads as a letter. It routes the
-TWPA pump in and the amplified signal out. Nothing to add to the palette — but
-the glyph needs to survive being drawn small, since at diagram scale a circle
-with an arrow in it is exactly what got misread here.
+Four glyphs carry real meaning in the drawings and have no legend entry. All
+four need confirming before they become palette entries.
 
-- **KL filter** — `KL` box, appears at MXC on nearly every line in the
-  published figure. K&L low-pass. Probably deserves to be its own component
-  rather than a Filter variant, given how often it's drawn.
-- **Cu powder filter** — `Cu` box, MXC, on readout and flux lines.
-- **IR filter** — `IR` box, drawn on Marie's MXC lines.
-- **Sample / DUT box** — the rectangle at the bottom holding the chip. In the
-  published figure it's a photograph; the editor wants a labelled box with a
-  configurable port count.
+- **KL filter** — `KL` box with a low-pass slope, drawn like the legend's LP
+  filter but labelled. In the published figure it is on *every* line at MXC,
+  and again above the TWPA and below the circulator. K&L low-pass. It earns a
+  palette entry of its own rather than a Filter variant purely on how often it
+  is drawn.
+- **Cu box** — `Cu` with the same low-pass slope. Appears at 4K directly below
+  the HEMT, at MXC below the KL on the readout-in chain, and at the foot of the
+  pump chain — so **not** MXC-only, as an earlier draft of this file claimed.
+  Open question, and it decides a data-model fork: copper powder filter (a
+  component, therefore a node) or copper cable segment (an annotation,
+  therefore an edge property)? The low-pass slope argues for a filter; sitting
+  immediately after the HEMT argues against.
+- **IR filter** — `IR` box, on Marie's MXC only. Whiteboard-only; it does not
+  appear in the published figure.
+- **Sample / DUT box** — the rectangle holding the chip. A photograph in the
+  published figure, a plain labelled rectangle on both whiteboard fridges.
+  Needs a configurable port count: the published sample takes eight drive lines
+  along the bottom plus a readout pair on the right.
+
+The `G` box at CP on both whiteboard fridges is **the circulator**, hand-drawn
+— not a new component and not a letter. The published figure draws the same
+element properly, as a circle with a rotation arrow, at the foot of the output
+chain.
+
+### Glyph collision to resolve
+
+The legend's **LP filter** and **directional coupler** are near-identical: each
+is a box with a falling curve, separable in print only by context. At editor
+scale they will not be separable at all. One of them needs a label, a colour,
+or a redrawn glyph before both are in the palette.
+
+## Reference chain — the acceptance test
+
+The published figure is the fixture worth reproducing exactly. Its eight
+identical drive lines each run:
+
+| Stage | Element |
+| --- | --- |
+| 4K | 20 dB |
+| Still | 10 dB |
+| CP | 6 dB |
+| MXC | 3 dB, then 20 dB, then KL |
+
+59 dB total. Eight lines identical to each other is also the argument for a
+duplicate-line action early on — nobody wants to place those forty components
+by hand.
+
+The output chain, bottom to top: circulator → isolator → filter → TWPA (`T`) →
+KL → isolator → Cu → HEMT (`H`) → out at 4K.
+
+Note where the attenuators sit: in the published figure just *below* each stage
+boundary, on the whiteboard *on* the boundary line. Either way an attenuator
+belongs to a (line, stage) pair rather than to a free position, which is what
+makes the table above expressible as data.
 
 ## Line properties
 
@@ -68,8 +111,11 @@ belong on the edge, not the node.
   editor should do the same: annotate the exception, not the rule. On both
   fridges the `SC` runs are concentrated on the readout-output chain from MXC
   up past the HEMT.
-- **Line role**: drive / readout in / readout out / pump / flux / dc bias.
-  Distinct colours per role, the way Marie is green and Emmy is purple.
+- **Line role**: the whiteboard names three per fridge — `RO in`, `Pump`,
+  `RO out` — plus a fourth line tied to ground at RT. The published figure adds
+  eight drive/flux lines it does not name. Colour is per *fridge* there (Marie
+  green, Emmy purple), not per role; per-role colour is a choice the editor
+  gets to make rather than one the drawings already made.
 - **Total attenuation**: derived per line by summing the attenuators on it.
   Worth showing as a running total — it's the number the drawing exists to
   communicate.

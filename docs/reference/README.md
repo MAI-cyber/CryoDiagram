@@ -1,17 +1,13 @@
 # Reference images
 
-The spec in `../component-library.md` was written from three images that are
-not in the repo — they were pasted into a chat session and never existed as
-files. Add them here so the spec can be checked against its source:
+The source images `../component-library.md` is written from.
 
-- `legend.png` — the published component legend (attenuator, filter, MW source,
-  amplifier, IQ mixer, circulator, isolator, bias T, hybrid, dc source,
-  spectrum analyzer, directional coupler).
-- `published-figure.png` — the 4K/Still/CP/MXC wiring schematic with the chip
-  photograph at the bottom.
-- `whiteboard-marie-emmy.jpg` — the hand-drawn six-stage diagram of both
-  fridges, green for Marie and purple for Emmy. This is the look to aim for.
-
-Once they land, two things get easier to settle: the five whiteboard items the
-published legend has no name for (see the spec), and whether the `SC` runs are
-where the spec claims they are.
+- `legend.png` — the published component legend. Canonical for glyphs: twelve
+  components, and the two that collide (LP filter vs directional coupler).
+- `published_figure.png` — the 4K/Still/CP/MXC wiring schematic. Canonical for
+  how a chain is actually assembled: eight identical 20/10/6/3/20/KL drive
+  lines, and the output chain up through TWPA and HEMT.
+- `whiteboard_marie_emmy.png` — the hand-drawn six-stage diagram of both
+  fridges, Marie in green and Emmy in purple. The look to aim for, and the
+  source of the `SC` annotations, the `IR` filter, and the `G`-shaped
+  circulator.
