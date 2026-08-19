@@ -57,8 +57,12 @@ draw all six. The editor should let a diagram declare which stages it shows.
 Not components, but the thing the whiteboard annotates most heavily — these
 belong on the edge, not the node.
 
-- **Cable material**: `SC` (superconducting, NbTi) vs copper. Marked all over
-  both whiteboard drawings, on the output chains especially.
+- **Cable material**: two values, `copper` and `superconducting`. Copper is the
+  default — every line is normal copper coax unless it carries an `SC` mark.
+  The whiteboard marks `SC` explicitly and leaves copper unlabelled, so the
+  editor should do the same: annotate the exception, not the rule. On both
+  fridges the `SC` runs are concentrated on the readout-output chain from MXC
+  up past the HEMT.
 - **Line role**: drive / readout in / readout out / pump / flux / dc bias.
   Distinct colours per role, the way Marie is green and Emmy is purple.
 - **Total attenuation**: derived per line by summing the attenuators on it.
