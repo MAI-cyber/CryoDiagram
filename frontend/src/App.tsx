@@ -71,7 +71,11 @@ function Editor() {
       const segment = model.segments.find((s) => s.id === component.segmentId)
       if (!segment) return null
       const run = runFor(model, segment)
-      return run ? slotXY(run, component.order) : null
+      if (!run) return null
+      const count = model.components.filter(
+        (c) => c.on === 'segment' && c.segmentId === segment.id,
+      ).length
+      return slotXY(run, component.order, count)
     },
     [model],
   )
@@ -86,19 +90,22 @@ function Editor() {
       if (!component) return null
       const centre = componentPosition(component)
       if (!centre) return null
-      // Top, bottom, right, left — the same order the node renders its handles,
-      // so a three-port device reads as in/out plus a tap rather than three
-      // dots in a row underneath it.
+      // In on top, out on the bottom, and the extra port turned toward the
+      // pump line — the tap on a coupler or circulator is what the pump feeds,
+      // so pointing it away would cross every diagram that uses one.
       const half = 24
+      const pumpLane = model.lanes.find((l) => l.kind === 'pump')
+      const pumpX = pumpLane ? laneX(model.lanes, pumpLane.id) : centre.x + 1
+      const towardPump = pumpX >= centre.x ? 1 : -1
       switch (port.port) {
         case 0:
           return { x: centre.x, y: centre.y - half }
         case 1:
           return { x: centre.x, y: centre.y + half }
         case 2:
-          return { x: centre.x + half, y: centre.y }
+          return { x: centre.x + half * towardPump, y: centre.y }
         default:
-          return { x: centre.x - half, y: centre.y }
+          return { x: centre.x - half * towardPump, y: centre.y }
       }
     },
     [componentPosition, model],
@@ -389,15 +396,21 @@ function Editor() {
   const deleteSelection = useCallback(() => {
     setModel((current) => {
       const gone = new Set(selectedSegments)
+      const survivors = current.components.filter(
+        (c) => c.id !== selectedComponentId && (c.on === 'plate' || !gone.has(c.segmentId)),
+      )
+      const liveIds = new Set(survivors.map((c) => c.id))
       return {
         ...current,
         segments: current.segments.filter((s) => !gone.has(s.id)),
-        components: compactOrders(
-          current.components.filter(
-            (c) =>
-              c.id !== selectedComponentId &&
-              (c.on === 'plate' || !gone.has(c.segmentId)),
-          ),
+        components: compactOrders(survivors),
+        // A wire into a port that no longer exists is a wire to nowhere, so a
+        // deleted component takes its connections with it.
+        junctions: current.junctions.filter(
+          (j) =>
+            [j.from, j.to].every(
+              (port) => port.type !== 'component' || liveIds.has(port.componentId),
+            ),
         ),
       }
     })

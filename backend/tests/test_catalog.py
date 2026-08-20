@@ -10,8 +10,10 @@ def test_catalog_lookup_is_keyed_by_kind() -> None:
     assert CATALOG_BY_KIND[ComponentKind.CIRCULATOR].label == "Circulator"
 
 
-def test_twelve_components_come_from_the_published_legend() -> None:
-    assert len(legend_kinds()) == 12
+def test_the_legend_kinds_are_the_documented_ones() -> None:
+    # Thirteen, not the legend's twelve: its single "Amplifier" entry is split
+    # into HEMT and TWPA, which are different parts doing different jobs.
+    assert len(legend_kinds()) == 13
 
 
 def test_the_four_undocumented_glyphs_are_marked_as_such() -> None:

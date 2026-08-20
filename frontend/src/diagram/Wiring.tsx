@@ -3,6 +3,7 @@ import { ViewportPortal } from '@xyflow/react'
 import { BAND_HEIGHT, LANE_LABELS_Y, sampleBox, samplePort } from './layout'
 import { laneX, plateY, runFor, runPath, topPortCount } from './geometry'
 import {
+  BIASED,
   LANE_COLOR,
   LANE_LABEL,
   MULTIPORT,
@@ -57,10 +58,7 @@ export function Wiring({
             const run = runFor(model, segment)
             if (!run) return null
 
-            const count = model.components.filter(
-              (c) => c.on === 'segment' && c.segmentId === segment.id,
-            ).length
-            const d = runPath(run, count)
+            const d = runPath(run)
             const color = LANE_COLOR[lane.kind]
             const isSelected = selected.includes(segment.id)
             const style = strokeFor(segment)
@@ -250,6 +248,31 @@ export function Wiring({
               ))
             }),
           )}
+
+          {/*
+            A HEMT carries its bias up to room temperature, as both whiteboard
+            fridges draw it. The line follows from the amplifier being there, so
+            it is derived rather than something to wire by hand.
+          */}
+          {model.components.map((component) => {
+            if (component.on !== 'segment' || !BIASED.includes(component.kind)) return null
+            const at = portPosition({ type: 'component', componentId: component.id, port: 0 })
+            if (!at) return null
+            const x = at.x + 26
+            const top = plateY(STAGES[0]) - 26
+            return (
+              <g key={`bias-${component.id}`}>
+                <path
+                  d={`M${at.x} ${at.y} L${x} ${at.y} L${x} ${top}`}
+                  stroke="#555f6b"
+                  strokeWidth={1.6}
+                  fill="none"
+                  strokeDasharray="4 3"
+                />
+                <circle cx={x} cy={top} r={3} fill="#555f6b" />
+              </g>
+            )
+          })}
 
           {/*
             Ports on multi-port components. Without these drawn there is nothing

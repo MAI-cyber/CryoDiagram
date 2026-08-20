@@ -64,11 +64,17 @@ CATALOG: tuple[CatalogEntry, ...] = (
         ports=("out",),
     ),
     CatalogEntry(
-        kind=ComponentKind.AMPLIFIER,
-        label="Amplifier",
+        kind=ComponentKind.HEMT,
+        label="HEMT",
         glyph="triangle",
         ports=("in", "out"),
-        variants=("HEMT", "TWPA"),
+        note="Carries a bias line up to room temperature.",
+    ),
+    CatalogEntry(
+        kind=ComponentKind.TWPA,
+        label="TWPA",
+        glyph="triangle-wave",
+        ports=("in", "out"),
     ),
     CatalogEntry(
         kind=ComponentKind.IQ_MIXER,

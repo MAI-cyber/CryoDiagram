@@ -8,13 +8,12 @@
 
 import {
   BAND_HEIGHT,
-  BEND_OFFSET,
+  MIN_SLOT_PITCH,
   PLATE_THICKNESS,
   SLOT_PITCH,
   laneXs,
   sampleBox,
   samplePort,
-  slotCell,
   slotsPerRun,
 } from './layout'
 import { laneColumn, type DiagramModel, type Lane, type PortRef, type Segment } from './model'
@@ -104,13 +103,19 @@ export function runFor(model: DiagramModel, segment: Segment): Run | null {
   }
 }
 
-/** Centre of a component sitting at `order` on a run. */
-export function slotXY(run: Run, order: number): { x: number; y: number } {
-  const { col, row } = slotCell(order, run.per)
-  return {
-    x: run.x + col * BEND_OFFSET,
-    y: run.yTop + PLATE_THICKNESS + 28 + row * SLOT_PITCH + 22,
-  }
+/**
+ * Centre of a component sitting at `order` on a run.
+ *
+ * Always one column. Components on a wire are in series, and two of them side
+ * by side reads as a parallel branch — a different circuit entirely. When a run
+ * gets crowded the spacing tightens instead of the wire splitting.
+ */
+export function slotXY(run: Run, order: number, count: number): { x: number; y: number } {
+  const top = run.yTop + PLATE_THICKNESS + 28 + 22
+  const usable = Math.max(run.yBottom - 30 - top, SLOT_PITCH)
+  const pitch =
+    count > 1 ? Math.max(MIN_SLOT_PITCH, Math.min(SLOT_PITCH, usable / (count - 1))) : SLOT_PITCH
+  return { x: run.x, y: top + order * pitch }
 }
 
 /**
@@ -119,23 +124,9 @@ export function slotXY(run: Run, order: number): { x: number; y: number } {
  * Columns alternate direction so the wire reads as one continuous path, and the
  * last column is brought back to the connector it has to land on.
  */
-export function runPath(run: Run, count: number): string {
-  const cols = Math.max(1, Math.ceil(count / run.per))
-  const colTop = run.yTop + PLATE_THICKNESS + 12
-  const colBottom = run.yTop + PLATE_THICKNESS + 28 + (run.per - 1) * SLOT_PITCH + 44
-
+export function runPath(run: Run): string {
   const points: Array<[number, number]> = [[run.x, run.yTop]]
-
-  if (cols > 1) {
-    for (let col = 0; col < cols; col += 1) {
-      const x = run.x + col * BEND_OFFSET
-      const goingDown = col % 2 === 0
-      points.push([x, goingDown ? colTop : colBottom])
-      points.push([x, goingDown ? colBottom : colTop])
-    }
-  }
-
-  const currentX = points[points.length - 1][0]
+  const currentX = run.x
 
   // Plate to plate: come back to the lane and drop onto the connector.
   if (!run.approach || !run.box) {
@@ -150,7 +141,7 @@ export function runPath(run: Run, count: number): string {
   const clearance = 26
   const aboveBox = box.y - clearance
 
-  points.push([currentX, aboveBox])
+  points.push([run.x, aboveBox])
 
   if (run.approach === 'top') {
     points.push([run.endX, aboveBox])

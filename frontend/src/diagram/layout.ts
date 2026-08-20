@@ -151,7 +151,8 @@ export function plateSpan(xs: number[]): { x0: number; width: number } {
  * be drawing hardware bolted to the wrong plate. Folding keeps them in the band
  * they belong to and lengthens the wire instead.
  */
-export const BEND_OFFSET = 58
+/** Floor on spacing, so a crowded run stays legible rather than collapsing. */
+export const MIN_SLOT_PITCH = 34
 
 export function slotsPerRun(height: number): number {
   return Math.max(1, Math.floor((height - PLATE_THICKNESS - 34) / SLOT_PITCH))

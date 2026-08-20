@@ -170,6 +170,9 @@ export function portCountFor(kind: ComponentKind, fallback = 2): number {
   }
 }
 
+/** Amplifiers that carry a bias line up to the top of the fridge. */
+export const BIASED: ComponentKind[] = ['hemt']
+
 export const MULTIPORT: ComponentKind[] = [
   'directional_coupler',
   'circulator',

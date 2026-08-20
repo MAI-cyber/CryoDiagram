@@ -94,12 +94,26 @@ export function Glyph({ kind, text }: { kind: ComponentKind; text: string }) {
         </svg>
       )
 
-    case 'amplifier':
+    // A plain gain triangle, as the published figure draws its HEMT.
+    case 'hemt':
       return (
         <svg width={44} height={44} viewBox="0 0 44 44">
           <path d="M5 39 L22 6 L39 39 Z" {...BOX} />
           <text x={22} y={31} textAnchor="middle" fontSize={14} fontWeight={700} fill={INK}>
-            {text.charAt(0)}
+            H
+          </text>
+        </svg>
+      )
+
+    // Same triangle with a travelling wave through it — the thing that makes a
+    // TWPA a TWPA, and what tells the two amplifiers apart at a glance.
+    case 'twpa':
+      return (
+        <svg width={44} height={44} viewBox="0 0 44 44">
+          <path d="M5 39 L22 6 L39 39 Z" {...BOX} />
+          <path d="M11 30 q3.5 -7 7 0 q3.5 7 7 0 q3.5 -7 7 0" {...THIN} />
+          <text x={22} y={37} textAnchor="middle" fontSize={9} fontWeight={700} fill={INK}>
+            T
           </text>
         </svg>
       )
