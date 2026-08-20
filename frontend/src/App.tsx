@@ -9,24 +9,18 @@ import { Palette } from './diagram/Palette'
 import { StagePlates } from './diagram/StagePlates'
 import { Wiring } from './diagram/Wiring'
 import {
-  laneX,
-  plateY,
-  sampleTarget,
+  computeLayout,
+  laneX as laneXOf,
+  plateY as plateYOf,
   runFor,
+  sampleTarget,
   samplePortXY,
   slotXY,
+  stageAtY,
   topPortCount,
 } from './diagram/geometry'
 import { PALETTE_BY_KIND } from './diagram/catalog'
-import {
-  BAND_HEIGHT,
-  CENTER_X,
-  FRIDGE_WIDTH,
-  laneXs,
-  plateSpan,
-  sampleBox,
-  samplePort,
-} from './diagram/layout'
+import { CENTER_X, FRIDGE_WIDTH, PLATE_THICKNESS, WIRE_SPACING, samplePort } from './diagram/layout'
 import {
   MULTIPORT,
   PLATE_MOUNTED,
@@ -59,33 +53,36 @@ function Editor() {
   const [locked, setLocked] = useState(true)
 
   const nodeTypes = useMemo(() => ({ component: ComponentNode }), [])
-  const span = plateSpan(laneXs(model.lanes.map((lane) => lane.kind)))
+  const layout = useMemo(() => computeLayout(model), [model])
+  const laneX = useCallback((id: string) => laneXOf(layout, model, id), [layout, model])
+  const plateY = useCallback((stage: Stage) => plateYOf(layout, stage), [layout])
+  const bandTops = useMemo(
+    () => layout.plateYs.map((y) => y - PLATE_THICKNESS / 2),
+    [layout.plateYs],
+  )
 
   /* ---- geometry ------------------------------------------------------- */
 
   const componentPosition = useCallback(
     (component: Placed) => {
       if (component.on === 'plate') {
-        return { x: laneX(model.lanes, component.laneId), y: plateY(component.stage) }
+        return { x: laneX(component.laneId), y: plateY(component.stage) }
       }
       const segment = model.segments.find((s) => s.id === component.segmentId)
       if (!segment) return null
-      const run = runFor(model, segment)
+      const run = runFor(layout, model, segment)
       if (!run) return null
-      const count = model.components.filter(
-        (c) => c.on === 'segment' && c.segmentId === segment.id,
-      ).length
-      return slotXY(run, component.order, count)
+      return slotXY(run, component.order)
     },
-    [model],
+    [laneX, layout, model, plateY],
   )
 
   const portPosition = useCallback(
     (port: PortRef) => {
       if (port.type === 'plate') {
-        return { x: laneX(model.lanes, port.laneId), y: plateY(port.stage) }
+        return { x: laneX(port.laneId), y: plateY(port.stage) }
       }
-      if (port.type === 'sample') return samplePortXY(model, port)
+      if (port.type === 'sample') return samplePortXY(layout, model, port)
       const component = model.components.find((c) => c.id === port.componentId)
       if (!component) return null
       const centre = componentPosition(component)
@@ -95,7 +92,7 @@ function Editor() {
       // so pointing it away would cross every diagram that uses one.
       const half = 24
       const pumpLane = model.lanes.find((l) => l.kind === 'pump')
-      const pumpX = pumpLane ? laneX(model.lanes, pumpLane.id) : centre.x + 1
+      const pumpX = pumpLane ? laneX(pumpLane.id) : centre.x + 1
       const towardPump = pumpX >= centre.x ? 1 : -1
       switch (port.port) {
         case 0:
@@ -108,7 +105,7 @@ function Editor() {
           return { x: centre.x - half * towardPump, y: centre.y }
       }
     },
-    [componentPosition, model],
+    [componentPosition, laneX, layout, model, plateY],
   )
 
   const nodes = useMemo<ComponentNodeType[]>(() => {
@@ -158,19 +155,32 @@ function Editor() {
     [pending, screenToFlowPosition],
   )
 
-  /** Which connector, if any, sits under a point in flow coordinates. */
+  /**
+   * Which connector sits under a point in flow coordinates.
+   *
+   * Component ports win over plate connectors. A component sits just below its
+   * plate, so its ports fall inside the plate connector's radius — checking
+   * plates first meant a coupler's tap could never be grabbed, which is why the
+   * pump line could not be wired to one.
+   */
   const connectorAt = useCallback(
     (x: number, y: number): PortRef | null => {
-      for (const lane of model.lanes) {
-        const lx = laneX(model.lanes, lane.id)
-        if (Math.abs(x - lx) > HIT_RADIUS) continue
-        for (const stage of STAGES) {
-          if (Math.abs(y - plateY(stage)) <= HIT_RADIUS) {
-            return { type: 'plate', laneId: lane.id, stage }
-          }
+      let best: { port: PortRef; d: number } | null = null
+      const consider = (port: PortRef, px: number, py: number) => {
+        const d = Math.hypot(px - x, py - y)
+        if (d <= HIT_RADIUS && (!best || d < best.d)) best = { port, d }
+      }
+
+      for (const component of model.components) {
+        if (!MULTIPORT.includes(component.kind)) continue
+        for (let p = 0; p < portCountFor(component.kind); p += 1) {
+          const port: PortRef = { type: 'component', componentId: component.id, port: p }
+          const at = portPosition(port)
+          if (at) consider(port, at.x, at.y)
         }
       }
-      const box = sampleBox(topPortCount(model), STAGES.length)
+      if (best) return (best as { port: PortRef }).port
+
       const sides: Array<['left' | 'right' | 'top', number]> = [
         ['left', model.counts.ro_in],
         ['right', model.counts.ro_out],
@@ -178,26 +188,21 @@ function Editor() {
       ]
       for (const [side, count] of sides) {
         for (let i = 0; i < count; i += 1) {
-          const at = samplePort(side, i, count, box)
-          if (Math.hypot(at.x - x, at.y - y) <= HIT_RADIUS) {
-            return { type: 'sample', side, index: i }
-          }
+          const at = samplePort(side, i, count, layout.box)
+          consider({ type: 'sample', side, index: i }, at.x, at.y)
         }
       }
+      if (best) return (best as { port: PortRef }).port
 
-      for (const component of model.components) {
-        if (!MULTIPORT.includes(component.kind)) continue
-        const total = portCountFor(component.kind)
-        for (let p = 0; p < total; p += 1) {
-          const pos = portPosition({ type: 'component', componentId: component.id, port: p })
-          if (pos && Math.hypot(pos.x - x, pos.y - y) <= HIT_RADIUS) {
-            return { type: 'component', componentId: component.id, port: p }
-          }
+      for (const lane of model.lanes) {
+        const lx = laneX(lane.id)
+        for (const stage of STAGES) {
+          consider({ type: 'plate', laneId: lane.id, stage }, lx, plateY(stage))
         }
       }
-      return null
+      return best ? (best as { port: PortRef }).port : null
     },
-    [model, portPosition],
+    [laneX, layout.box, model, plateY, portPosition],
   )
 
   const onPointerUp = useCallback(
@@ -290,35 +295,45 @@ function Editor() {
       if (!entry) return
 
       const point = screenToFlowPosition({ x: event.clientX, y: event.clientY })
-      const lane = model.lanes.find(
-        (l) => Math.abs(point.x - laneX(model.lanes, l.id)) <= HIT_RADIUS + 12,
+
+      // Nearest lane within half the lane pitch, rather than a fixed narrow
+      // band. The old tolerance was 38 flow units, which is a handful of screen
+      // pixels once you zoom out — dropping "missed" constantly.
+      const lane = model.lanes.reduce<{ lane: (typeof model.lanes)[number]; d: number } | null>(
+        (best, candidate) => {
+          const d = Math.abs(point.x - laneX(candidate.id))
+          return !best || d < best.d ? { lane: candidate, d } : best
+        },
+        null,
       )
-      if (!lane) return
+      if (!lane || lane.d > Math.max(WIRE_SPACING / 2, 70)) return
       const text = entry.variants?.[0] ?? entry.short
 
       // Attenuators bolt to a plate, so they land on the nearest connector.
       if (PLATE_MOUNTED.includes(kind)) {
-        const stage = STAGES.find((s) => Math.abs(point.y - plateY(s)) <= BAND_HEIGHT / 2)
-        if (!stage) return
+        const stage = STAGES.reduce((closest, candidate) =>
+          Math.abs(point.y - plateY(candidate)) < Math.abs(point.y - plateY(closest))
+            ? candidate
+            : closest,
+        )
         setModel((current) => {
           const occupied = current.components.some(
-            (c) => c.on === 'plate' && c.laneId === lane.id && c.stage === stage,
+            (c) => c.on === 'plate' && c.laneId === lane.lane.id && c.stage === stage,
           )
           if (occupied) return current
           return {
             ...current,
             components: [
               ...current.components,
-              { id: nextId('c'), kind, text, on: 'plate', laneId: lane.id, stage },
+              { id: nextId('c'), kind, text, on: 'plate', laneId: lane.lane.id, stage },
             ],
           }
         })
         return
       }
 
-      const band = Math.floor(point.y / BAND_HEIGHT)
-      const stage = STAGES[Math.min(Math.max(band, 0), STAGES.length - 1)]
-      const segment = model.segments.find((s) => s.laneId === lane.id && s.from === stage)
+      const stage = stageAtY(layout, point.y)
+      const segment = model.segments.find((s) => s.laneId === lane.lane.id && s.from === stage)
       if (!segment) return
 
       setModel((current) => {
@@ -334,7 +349,7 @@ function Editor() {
         }
       })
     },
-    [model.lanes, model.segments, screenToFlowPosition],
+    [laneX, layout, model, plateY, screenToFlowPosition],
   )
 
   /* ---- selection and edits -------------------------------------------- */
@@ -458,9 +473,15 @@ function Editor() {
           defaultViewport={{ x: 340, y: 90, zoom: 0.85 }}
           proOptions={{ hideAttribution: true }}
         >
-          <Fridge width={FRIDGE_WIDTH} left={CENTER_X - FRIDGE_WIDTH / 2} />
-          <StagePlates x0={span.x0} width={span.width} />
+          <Fridge
+            width={FRIDGE_WIDTH}
+            left={CENTER_X - FRIDGE_WIDTH / 2}
+            heights={layout.heights}
+            tops={bandTops}
+          />
+          <StagePlates layout={layout} />
           <Wiring
+            layout={layout}
             model={model}
             selected={selectedSegments}
             pending={pending}

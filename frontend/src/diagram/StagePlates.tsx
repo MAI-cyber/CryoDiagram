@@ -1,6 +1,7 @@
 import { ViewportPortal } from '@xyflow/react'
 
 import { GUTTER, PLATE_THICKNESS, platesFor } from './layout'
+import type { Layout } from './geometry'
 import type { Stage } from './types'
 
 
@@ -15,15 +16,19 @@ import type { Stage } from './types'
  */
 export function StagePlates({
   stages,
-  x0,
-  width,
+  layout,
 }: {
   stages?: readonly Stage[]
-  x0: number
-  width: number
+  layout: Layout
 }) {
-  const plates = platesFor(stages)
-  const height = plates.length * plates[0].height + 80
+  const x0 = layout.plateX0
+  const width = layout.plateWidth
+  const plates = platesFor(stages).map((plate, index) => ({
+    ...plate,
+    y: layout.plateYs[index] - PLATE_THICKNESS / 2,
+    height: layout.heights[index],
+  }))
+  const height = layout.totalHeight + 120
 
   return (
     <ViewportPortal>

@@ -2,7 +2,6 @@ import { ViewportPortal } from '@xyflow/react'
 
 import fridgeUrl from '../assets/fridge.png'
 import {
-  BAND_HEIGHT,
   FRIDGE_CROP_X0,
   FRIDGE_CROP_X1,
   FRIDGE_OPACITY,
@@ -30,10 +29,14 @@ export function Fridge({
   stages = STAGES,
   width,
   left,
+  heights,
+  tops,
 }: {
   stages?: readonly Stage[]
   width: number
   left: number
+  heights: number[]
+  tops: number[]
 }) {
   return (
     <ViewportPortal>
@@ -51,17 +54,18 @@ export function Fridge({
       >
         {stages.map((stage, index) => {
           const [srcTop, srcBottom] = fridgeSlice(stage, stages)
-          const zoom = BAND_HEIGHT / (srcBottom - srcTop)
+          const bandHeight = heights[index]
+          const zoom = bandHeight / (srcBottom - srcTop)
 
           return (
             <div
               key={stage}
               style={{
                 position: 'absolute',
-                top: index * BAND_HEIGHT,
+                top: tops[index],
                 left: 0,
                 width,
-                height: BAND_HEIGHT,
+                height: bandHeight,
                 overflow: 'hidden',
               }}
             >

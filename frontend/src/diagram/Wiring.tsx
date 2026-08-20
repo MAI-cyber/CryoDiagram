@@ -1,7 +1,14 @@
 import { ViewportPortal } from '@xyflow/react'
 
-import { BAND_HEIGHT, LANE_LABELS_Y, sampleBox, samplePort } from './layout'
-import { laneX, plateY, runFor, runPath, topPortCount } from './geometry'
+import { LANE_LABELS_Y, samplePort } from './layout'
+import {
+  laneX as laneXOf,
+  plateY as plateYOf,
+  runFor,
+  runPath,
+  topPortCount,
+  type Layout,
+} from './geometry'
 import {
   BIASED,
   LANE_COLOR,
@@ -22,6 +29,7 @@ function strokeFor(segment: Segment) {
 }
 
 export interface WiringProps {
+  layout: Layout
   model: DiagramModel
   selected: string[]
   pending: { from: PortRef; x: number; y: number } | null
@@ -37,6 +45,7 @@ export interface WiringProps {
  * pointer-transparent so the canvas underneath still pans.
  */
 export function Wiring({
+  layout,
   model,
   selected,
   pending,
@@ -45,17 +54,19 @@ export function Wiring({
   portPosition,
 }: WiringProps) {
   const { lanes, segments } = model
+  const laneX = (id: string) => laneXOf(layout, model, id)
+  const plateY = (stage: (typeof STAGES)[number]) => plateYOf(layout, stage)
 
   return (
     <>
     <ViewportPortal>
       <div style={{ position: 'absolute', top: 0, left: 0, pointerEvents: 'none', zIndex: -1 }}>
-        <svg width={4000} height={STAGES.length * BAND_HEIGHT + 200} style={{ overflow: 'visible' }}>
+        <svg width={4000} height={layout.totalHeight + 400} style={{ overflow: 'visible' }}>
           {/* laid wire */}
           {segments.map((segment) => {
             const lane = lanes.find((l) => l.id === segment.laneId)
             if (!lane) return null
-            const run = runFor(model, segment)
+            const run = runFor(layout, model, segment)
             if (!run) return null
 
             const d = runPath(run)
@@ -139,7 +150,7 @@ export function Wiring({
 
           {/* the sample box — always present, below the coldest plate */}
           {(() => {
-            const box = sampleBox(topPortCount(model), STAGES.length)
+            const box = layout.box
             const sides: Array<['left' | 'right' | 'top', number, string]> = [
               ['left', model.counts.ro_in, LANE_COLOR.ro_in],
               ['right', model.counts.ro_out, LANE_COLOR.ro_out],
@@ -196,7 +207,7 @@ export function Wiring({
           {lanes.map((lane) => (
             <text
               key={`label-${lane.id}`}
-              x={laneX(lanes, lane.id)}
+              x={laneX(lane.id)}
               y={LANE_LABELS_Y}
               textAnchor="middle"
               fontSize={12}
@@ -218,10 +229,10 @@ export function Wiring({
     */}
     <ViewportPortal>
       <div style={{ position: 'absolute', top: 0, left: 0, pointerEvents: 'none', zIndex: 6 }}>
-        <svg width={4000} height={STAGES.length * BAND_HEIGHT + 320} style={{ overflow: 'visible' }}>
+        <svg width={4000} height={layout.totalHeight + 400} style={{ overflow: 'visible' }}>
           {lanes.map((lane) =>
             STAGES.map((stage) => {
-              const x = laneX(lanes, lane.id)
+              const x = laneX(lane.id)
               const y = plateY(stage)
               const mounted = model.components.some(
                 (c) => c.on === 'plate' && c.laneId === lane.id && c.stage === stage,

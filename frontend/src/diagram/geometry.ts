@@ -1,42 +1,126 @@
 /**
- * One source of truth for where things sit.
+ * One computed layout, derived from the model.
  *
- * The wire path and the components on it are drawn by different components, so
- * the arithmetic lives here rather than twice — a fold that the wire knows
- * about and the components do not is a diagram that lies.
+ * Bands are not a fixed height. A band grows to fit the busiest run that starts
+ * at its plate, so components spread out instead of piling up — the alternative
+ * was a fixed band with the spacing squeezed until things overlapped, which is
+ * where this ended up last time.
+ *
+ * Everything positional is computed here once and read from the same object, so
+ * the wire, the components, the plates and the photograph cannot disagree.
  */
 
 import {
   BAND_HEIGHT,
-  MIN_SLOT_PITCH,
+  CENTER_X,
+  FRIDGE_WIDTH,
+  PLATE_MARGIN,
   PLATE_THICKNESS,
+  SAMPLE_GAP,
+  SAMPLE_HEIGHT,
   SLOT_PITCH,
-  laneXs,
-  sampleBox,
+  laneXs as laneOffsets,
   samplePort,
-  slotsPerRun,
 } from './layout'
-import { laneColumn, type DiagramModel, type Lane, type PortRef, type Segment } from './model'
+import { laneColumn, type DiagramModel, type PortRef, type Segment } from './model'
 import { STAGES, type Stage } from './types'
 
-export function laneX(lanes: Lane[], laneId: string): number {
-  const xs = laneXs(lanes.map((lane) => lane.kind))
-  return xs[laneColumn(lanes, laneId)] ?? 0
+/** Clearance above the first component and below the last one. */
+const RUN_HEAD = PLATE_THICKNESS + 28
+const RUN_TAIL = 40
+const COMPONENT_HALF = 22
+
+export interface Layout {
+  heights: number[]
+  plateYs: number[]
+  laneXs: number[]
+  box: { x: number; y: number; width: number; height: number }
+  plateX0: number
+  plateWidth: number
+  totalHeight: number
 }
 
-export function plateY(stage: Stage): number {
-  return STAGES.indexOf(stage) * BAND_HEIGHT + PLATE_THICKNESS / 2
+function countsOn(model: DiagramModel, laneId: string, stage: Stage): number {
+  const segment = model.segments.find((s) => s.laneId === laneId && s.from === stage)
+  if (!segment) return 0
+  return model.components.filter((c) => c.on === 'segment' && c.segmentId === segment.id).length
 }
 
-/** Number of drive+flux lanes, which share the sample's top edge. */
+/** Vertical room a run needs for `count` components at full spacing. */
+function neededHeight(count: number): number {
+  if (count === 0) return BAND_HEIGHT
+  return RUN_HEAD + COMPONENT_HALF + (count - 1) * SLOT_PITCH + COMPONENT_HALF + RUN_TAIL
+}
+
+export function computeLayout(model: DiagramModel): Layout {
+  const heights = STAGES.map((stage) => {
+    const busiest = model.lanes.reduce(
+      (most, lane) => Math.max(most, countsOn(model, lane.id, stage)),
+      0,
+    )
+    return Math.max(BAND_HEIGHT, neededHeight(busiest))
+  })
+
+  const plateYs: number[] = []
+  let y = 0
+  for (const height of heights) {
+    plateYs.push(y + PLATE_THICKNESS / 2)
+    y += height
+  }
+
+  const xs = laneOffsets(model.lanes.map((lane) => lane.kind))
+  const reach = xs.length > 0 ? Math.max(...xs.map((x) => Math.abs(x - CENTER_X))) : 0
+  const half = Math.max(FRIDGE_WIDTH / 2, reach + PLATE_MARGIN)
+
+  // The run down to the chip needs room for its own components too.
+  const coldest = STAGES[STAGES.length - 1]
+  const belowColdest = model.lanes.reduce(
+    (most, lane) => Math.max(most, countsOn(model, lane.id, coldest)),
+    0,
+  )
+  const gap = Math.max(SAMPLE_GAP, neededHeight(belowColdest))
+  const topPorts = model.counts.drive + model.counts.flux
+  const boxWidth = Math.max(240, topPorts * 46 + 80)
+
+  return {
+    heights,
+    plateYs,
+    laneXs: xs,
+    box: {
+      x: CENTER_X - boxWidth / 2,
+      y: plateYs[plateYs.length - 1] + gap,
+      width: boxWidth,
+      height: SAMPLE_HEIGHT,
+    },
+    plateX0: CENTER_X - half,
+    plateWidth: half * 2,
+    totalHeight: y,
+  }
+}
+
+export function laneX(layout: Layout, model: DiagramModel, laneId: string): number {
+  return layout.laneXs[laneColumn(model.lanes, laneId)] ?? CENTER_X
+}
+
+export function plateY(layout: Layout, stage: Stage): number {
+  return layout.plateYs[STAGES.indexOf(stage)] ?? 0
+}
+
+/** Which band a y falls in, by walking the heights rather than dividing. */
+export function stageAtY(layout: Layout, y: number): Stage {
+  let top = 0
+  for (let i = 0; i < STAGES.length; i += 1) {
+    top += layout.heights[i]
+    if (y < top) return STAGES[i]
+  }
+  return STAGES[STAGES.length - 1]
+}
+
 export function topPortCount(model: DiagramModel): number {
   return model.counts.drive + model.counts.flux
 }
 
-/**
- * The sample port a lane terminates at, or null for lanes that do not reach the
- * chip. Pump ends at a circulator inside the fridge, never at the sample.
- */
+/** The sample port a lane ends at, or null for lanes that never reach the chip. */
 export function sampleTarget(model: DiagramModel, laneId: string): PortRef | null {
   const lane = model.lanes.find((l) => l.id === laneId)
   if (!lane) return null
@@ -54,15 +138,18 @@ export function sampleTarget(model: DiagramModel, laneId: string): PortRef | nul
   }
 }
 
-export function samplePortXY(model: DiagramModel, port: PortRef & { type: 'sample' }) {
-  const box = sampleBox(topPortCount(model), STAGES.length)
+export function samplePortXY(
+  layout: Layout,
+  model: DiagramModel,
+  port: PortRef & { type: 'sample' },
+) {
   const count =
     port.side === 'left'
       ? model.counts.ro_in
       : port.side === 'right'
         ? model.counts.ro_out
         : topPortCount(model)
-  return samplePort(port.side, port.index, count, box)
+  return samplePort(port.side, port.index, count, layout.box)
 }
 
 export interface Run {
@@ -70,77 +157,44 @@ export interface Run {
   endX: number
   yTop: number
   yBottom: number
-  per: number
-  /** Which edge of the sample box this run lands on, if any. */
   approach?: 'left' | 'right' | 'top'
-  box?: { x: number; y: number; width: number; height: number }
+  box?: Layout['box']
 }
 
-/** Vertical extent of a segment, including the run from MXC down to the chip. */
-export function runFor(model: DiagramModel, segment: Segment): Run | null {
-  const x = laneX(model.lanes, segment.laneId)
-  const yTop = plateY(segment.from)
+export function runFor(layout: Layout, model: DiagramModel, segment: Segment): Run | null {
+  const x = laneX(layout, model, segment.laneId)
+  const yTop = plateY(layout, segment.from)
   const below = STAGES[STAGES.indexOf(segment.from) + 1]
 
   if (below) {
-    const yBottom = plateY(below)
-    return { x, endX: x, yTop, yBottom, per: slotsPerRun(yBottom - yTop) }
+    return { x, endX: x, yTop, yBottom: plateY(layout, below) }
   }
 
-  // Below the coldest plate: the run to the sample box.
   const target = sampleTarget(model, segment.laneId)
   if (!target || target.type !== 'sample') return null
-  const at = samplePortXY(model, target)
-  const box = sampleBox(topPortCount(model), STAGES.length)
-  return {
-    x,
-    endX: at.x,
-    yTop,
-    yBottom: at.y,
-    per: slotsPerRun(box.y - yTop),
-    approach: target.side,
-    box,
-  }
+  const at = samplePortXY(layout, model, target)
+  return { x, endX: at.x, yTop, yBottom: at.y, approach: target.side, box: layout.box }
 }
 
 /**
- * Centre of a component sitting at `order` on a run.
- *
- * Always one column. Components on a wire are in series, and two of them side
- * by side reads as a parallel branch — a different circuit entirely. When a run
- * gets crowded the spacing tightens instead of the wire splitting.
+ * Centre of a component at `order` on a run — always one column, at full
+ * spacing, because the band was grown to make room for it.
  */
-export function slotXY(run: Run, order: number, count: number): { x: number; y: number } {
-  const top = run.yTop + PLATE_THICKNESS + 28 + 22
-  const usable = Math.max(run.yBottom - 30 - top, SLOT_PITCH)
-  const pitch =
-    count > 1 ? Math.max(MIN_SLOT_PITCH, Math.min(SLOT_PITCH, usable / (count - 1))) : SLOT_PITCH
-  return { x: run.x, y: top + order * pitch }
+export function slotXY(run: Run, order: number): { x: number; y: number } {
+  return { x: run.x, y: run.yTop + RUN_HEAD + COMPONENT_HALF + order * SLOT_PITCH }
 }
 
-/**
- * The wire itself, folding into extra columns once a run is full.
- *
- * Columns alternate direction so the wire reads as one continuous path, and the
- * last column is brought back to the connector it has to land on.
- */
 export function runPath(run: Run): string {
   const points: Array<[number, number]> = [[run.x, run.yTop]]
-  const currentX = run.x
 
-  // Plate to plate: come back to the lane and drop onto the connector.
   if (!run.approach || !run.box) {
-    if (currentX !== run.endX) points.push([run.endX, points[points.length - 1][1]])
     points.push([run.endX, run.yBottom])
     return toPath(points)
   }
 
-  // Into the sample box. Route around the outside and meet the port square on,
-  // so the wire touches the box at its connector and nowhere else.
   const { box } = run
   const clearance = 26
   const aboveBox = box.y - clearance
-
   points.push([run.x, aboveBox])
 
   if (run.approach === 'top') {
@@ -149,8 +203,7 @@ export function runPath(run: Run): string {
     return toPath(points)
   }
 
-  const outside =
-    run.approach === 'left' ? box.x - clearance : box.x + box.width + clearance
+  const outside = run.approach === 'left' ? box.x - clearance : box.x + box.width + clearance
   points.push([outside, aboveBox])
   points.push([outside, run.yBottom])
   points.push([run.endX, run.yBottom])
