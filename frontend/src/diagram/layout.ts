@@ -108,25 +108,69 @@ export const CENTER_X = 360
 export const FRIDGE_WIDTH = 400
 export const PLATE_MARGIN = 70
 
+export const TIGHT_SPACING = 62
+
+/**
+ * Absolute x for every lane, centred as a group.
+ *
+ * Neighbouring drive lines — and neighbouring flux lines — sit at the tighter
+ * pitch, because they are a bundle of like things rather than separate
+ * subsystems. Any other neighbouring pair keeps the full gap.
+ */
+export function laneXs(kinds: readonly string[]): number[] {
+  const offsets: number[] = []
+  let x = 0
+  kinds.forEach((kind, index) => {
+    if (index > 0) {
+      const previous = kinds[index - 1]
+      const tight = previous === kind && (kind === 'drive' || kind === 'flux')
+      x += tight ? TIGHT_SPACING : WIRE_SPACING
+    }
+    offsets.push(x)
+  })
+  const span = offsets.length > 0 ? offsets[offsets.length - 1] : 0
+  return offsets.map((offset) => CENTER_X + offset - span / 2)
+}
+
 export function laneXAt(index: number, count: number): number {
   return CENTER_X + (index - (count - 1) / 2) * WIRE_SPACING
 }
 
-export function plateSpan(count: number): { x0: number; width: number } {
-  const half = Math.max(
-    FRIDGE_WIDTH / 2,
-    ((Math.max(count, 1) - 1) / 2) * WIRE_SPACING + PLATE_MARGIN,
-  )
+export function plateSpan(xs: number[]): { x0: number; width: number } {
+  const reach = xs.length > 0 ? Math.max(...xs.map((x) => Math.abs(x - CENTER_X))) : 0
+  const half = Math.max(FRIDGE_WIDTH / 2, reach + PLATE_MARGIN)
   return { x0: CENTER_X - half, width: half * 2 }
+}
+
+/* ---- folding a crowded run ---------------------------------------------- */
+
+/**
+ * How many components fit down one band before the wire has to fold.
+ *
+ * A run that overflowed would push components into the next stage, which would
+ * be drawing hardware bolted to the wrong plate. Folding keeps them in the band
+ * they belong to and lengthens the wire instead.
+ */
+export const BEND_OFFSET = 58
+
+export function slotsPerRun(height: number): number {
+  return Math.max(1, Math.floor((height - PLATE_THICKNESS - 34) / SLOT_PITCH))
+}
+
+/** Column and row for a component, snaking down then back up the next column. */
+export function slotCell(order: number, per: number): { col: number; row: number } {
+  const col = Math.floor(order / per)
+  const raw = order % per
+  return { col, row: col % 2 === 1 ? per - 1 - raw : raw }
 }
 
 /* ---- the sample box ----------------------------------------------------- */
 
-export const SAMPLE_GAP = 46
+export const SAMPLE_GAP = 150
 export const SAMPLE_HEIGHT = 74
 
-export function sampleBox(driveCount: number, stageCount: number) {
-  const width = Math.max(220, driveCount * 46 + 70)
+export function sampleBox(topCount: number, stageCount: number) {
+  const width = Math.max(240, topCount * 46 + 80)
   return {
     x: CENTER_X - width / 2,
     y: stageCount * BAND_HEIGHT + SAMPLE_GAP,

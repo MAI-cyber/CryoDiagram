@@ -7,16 +7,25 @@ import { ControlPanel } from './diagram/ControlPanel'
 import { Fridge } from './diagram/Fridge'
 import { Palette } from './diagram/Palette'
 import { StagePlates } from './diagram/StagePlates'
-import { Wiring, laneX, plateY } from './diagram/Wiring'
+import { Wiring } from './diagram/Wiring'
+import {
+  laneX,
+  plateY,
+  sampleTarget,
+  runFor,
+  samplePortXY,
+  slotXY,
+  topPortCount,
+} from './diagram/geometry'
 import { PALETTE_BY_KIND } from './diagram/catalog'
 import {
   BAND_HEIGHT,
-  FRIDGE_WIDTH,
   CENTER_X,
+  FRIDGE_WIDTH,
+  laneXs,
   plateSpan,
   sampleBox,
   samplePort,
-  slotY,
 } from './diagram/layout'
 import {
   MULTIPORT,
@@ -48,7 +57,7 @@ function Editor() {
   const [locked, setLocked] = useState(true)
 
   const nodeTypes = useMemo(() => ({ component: ComponentNode }), [])
-  const span = plateSpan(model.lanes.length)
+  const span = plateSpan(laneXs(model.lanes.map((lane) => lane.kind)))
 
   /* ---- geometry ------------------------------------------------------- */
 
@@ -56,12 +65,10 @@ function Editor() {
     (component: Placed) => {
       const segment = model.segments.find((s) => s.id === component.segmentId)
       if (!segment) return null
-      return {
-        x: laneX(model.lanes, segment.laneId),
-        y: slotY(segment.from, component.order) + 22,
-      }
+      const run = runFor(model, segment)
+      return run ? slotXY(run, component.order) : null
     },
-    [model.lanes, model.segments],
+    [model],
   )
 
   const portPosition = useCallback(
@@ -69,16 +76,7 @@ function Editor() {
       if (port.type === 'plate') {
         return { x: laneX(model.lanes, port.laneId), y: plateY(port.stage) }
       }
-      if (port.type === 'sample') {
-        const box = sampleBox(model.counts.drive, STAGES.length)
-        const count =
-          port.side === 'left'
-            ? model.counts.ro_in
-            : port.side === 'right'
-              ? model.counts.ro_out
-              : model.counts.drive
-        return samplePort(port.side, port.index, count, box)
-      }
+      if (port.type === 'sample') return samplePortXY(model, port)
       const component = model.components.find((c) => c.id === port.componentId)
       if (!component) return null
       const centre = componentPosition(component)
@@ -88,7 +86,7 @@ function Editor() {
       const offset = total === 1 ? 0 : (port.port / (total - 1) - 0.5) * spread
       return { x: centre.x + offset, y: centre.y + 26 }
     },
-    [componentPosition, model.components, model.counts, model.lanes],
+    [componentPosition, model],
   )
 
   const nodes = useMemo<ComponentNodeType[]>(() => {
@@ -150,11 +148,11 @@ function Editor() {
           }
         }
       }
-      const box = sampleBox(model.counts.drive, STAGES.length)
+      const box = sampleBox(topPortCount(model), STAGES.length)
       const sides: Array<['left' | 'right' | 'top', number]> = [
         ['left', model.counts.ro_in],
         ['right', model.counts.ro_out],
-        ['top', model.counts.drive],
+        ['top', topPortCount(model)],
       ]
       for (const [side, count] of sides) {
         for (let i = 0; i < count; i += 1) {
@@ -177,7 +175,7 @@ function Editor() {
       }
       return null
     },
-    [model.components, model.counts, model.lanes, portPosition],
+    [model, portPosition],
   )
 
   const onPointerUp = useCallback(
@@ -217,6 +215,33 @@ function Editor() {
         return
       }
 
+      // Coldest plate down to the chip: a real segment, so it can carry
+      // components like any other run.
+      const asSampleRun = (a: PortRef, b: PortRef) =>
+        a.type === 'plate' &&
+        a.stage === STAGES[STAGES.length - 1] &&
+        b.type === 'sample' &&
+        JSON.stringify(sampleTarget(model, a.laneId)) === JSON.stringify(b)
+          ? a.laneId
+          : null
+      const laneId = asSampleRun(from, target) ?? asSampleRun(target, from)
+      if (laneId) {
+        const coldest = STAGES[STAGES.length - 1]
+        setModel((current) => {
+          if (current.segments.some((s) => s.laneId === laneId && s.from === coldest)) {
+            return current
+          }
+          return {
+            ...current,
+            segments: [
+              ...current.segments,
+              { id: nextId('s'), laneId, from: coldest, material: 'copper' },
+            ],
+          }
+        })
+        return
+      }
+
       // Anything else that is not the port it started on: a junction.
       if (samePort(from, target)) return
       setModel((current) => {
@@ -230,7 +255,7 @@ function Editor() {
         }
       })
     },
-    [connectorAt, pending, screenToFlowPosition],
+    [connectorAt, model, pending, screenToFlowPosition],
   )
 
   /* ---- placing components --------------------------------------------- */

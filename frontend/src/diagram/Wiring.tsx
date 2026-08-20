@@ -1,30 +1,15 @@
 import { ViewportPortal } from '@xyflow/react'
 
-import {
-  BAND_HEIGHT,
-  LANE_LABELS_Y,
-  PLATE_THICKNESS,
-  laneXAt,
-  sampleBox,
-  samplePort,
-} from './layout'
+import { BAND_HEIGHT, LANE_LABELS_Y, sampleBox, samplePort } from './layout'
+import { laneX, plateY, runFor, runPath, topPortCount } from './geometry'
 import {
   LANE_COLOR,
-  laneColumn,
+  LANE_LABEL,
   type DiagramModel,
-  type Lane,
   type PortRef,
   type Segment,
 } from './model'
-import { STAGES, type Stage } from './types'
-
-export function laneX(lanes: Lane[], laneId: string): number {
-  return laneXAt(laneColumn(lanes, laneId), lanes.length)
-}
-
-export function plateY(stage: Stage): number {
-  return STAGES.indexOf(stage) * BAND_HEIGHT + PLATE_THICKNESS / 2
-}
+import { STAGES } from './types'
 
 /** Superconducting runs are drawn as a doubled line, copper as a single one. */
 function strokeFor(segment: Segment) {
@@ -66,12 +51,11 @@ export function Wiring({
           {segments.map((segment) => {
             const lane = lanes.find((l) => l.id === segment.laneId)
             if (!lane) return null
-            const below = STAGES[STAGES.indexOf(segment.from) + 1]
-            if (!below) return null
+            const run = runFor(model, segment)
+            if (!run) return null
 
-            const x = laneX(lanes, lane.id)
-            const y1 = plateY(segment.from)
-            const y2 = plateY(below)
+            const count = model.components.filter((c) => c.segmentId === segment.id).length
+            const d = runPath(run, count)
             const color = LANE_COLOR[lane.kind]
             const isSelected = selected.includes(segment.id)
             const style = strokeFor(segment)
@@ -79,33 +63,36 @@ export function Wiring({
             return (
               <g key={segment.id}>
                 {isSelected && (
-                  <line
-                    x1={x}
-                    y1={y1}
-                    x2={x}
-                    y2={y2}
+                  <path
+                    d={d}
                     stroke={color}
                     strokeWidth={13}
                     opacity={0.22}
+                    fill="none"
                     strokeLinecap="round"
+                    strokeLinejoin="round"
                   />
                 )}
                 {style.double ? (
                   <>
-                    <line x1={x - 2} y1={y1} x2={x - 2} y2={y2} stroke={color} strokeWidth={1.4} />
-                    <line x1={x + 2} y1={y1} x2={x + 2} y2={y2} stroke={color} strokeWidth={1.4} />
+                    <path d={d} stroke={color} strokeWidth={4.5} fill="none" strokeLinejoin="round" />
+                    <path d={d} stroke="white" strokeWidth={1.4} fill="none" strokeLinejoin="round" />
                   </>
                 ) : (
-                  <line x1={x} y1={y1} x2={x} y2={y2} stroke={color} strokeWidth={style.strokeWidth} />
+                  <path
+                    d={d}
+                    stroke={color}
+                    strokeWidth={style.strokeWidth}
+                    fill="none"
+                    strokeLinejoin="round"
+                  />
                 )}
                 {/* fat invisible hit area — a 2px line is not clickable */}
-                <line
-                  x1={x}
-                  y1={y1}
-                  x2={x}
-                  y2={y2}
+                <path
+                  d={d}
                   stroke="transparent"
                   strokeWidth={16}
+                  fill="none"
                   style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
                   onClick={(event) => onSegmentClick(segment.id, event.shiftKey || event.metaKey)}
                 />
@@ -173,11 +160,11 @@ export function Wiring({
 
           {/* the sample box — always present, below the coldest plate */}
           {(() => {
-            const box = sampleBox(model.counts.drive, STAGES.length)
+            const box = sampleBox(topPortCount(model), STAGES.length)
             const sides: Array<['left' | 'right' | 'top', number, string]> = [
               ['left', model.counts.ro_in, LANE_COLOR.ro_in],
               ['right', model.counts.ro_out, LANE_COLOR.ro_out],
-              ['top', model.counts.drive, LANE_COLOR.drive],
+              ['top', topPortCount(model), LANE_COLOR.drive],
             ]
             return (
               <g>
@@ -237,13 +224,7 @@ export function Wiring({
               fontWeight={600}
               fill={LANE_COLOR[lane.kind]}
             >
-              {lane.kind === 'ro_in'
-                ? 'RO in'
-                : lane.kind === 'ro_out'
-                  ? 'RO out'
-                  : lane.kind === 'pump'
-                    ? 'Pump'
-                    : 'Drive'}
+              {LANE_LABEL[lane.kind]}
               {lane.index > 1 ? ` ${lane.index}` : ''}
             </text>
           ))}

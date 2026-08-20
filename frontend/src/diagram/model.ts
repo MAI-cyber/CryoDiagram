@@ -13,14 +13,15 @@
 
 import { STAGES, type CableMaterial, type ComponentKind, type Stage } from './types'
 
-export type LaneKind = 'ro_in' | 'pump' | 'drive' | 'ro_out'
+export type LaneKind = 'ro_in' | 'pump' | 'drive' | 'flux' | 'ro_out'
 
-export const LANE_ORDER: LaneKind[] = ['ro_in', 'pump', 'drive', 'ro_out']
+export const LANE_ORDER: LaneKind[] = ['ro_in', 'pump', 'drive', 'flux', 'ro_out']
 
 export const LANE_LABEL: Record<LaneKind, string> = {
   ro_in: 'RO in',
   pump: 'Pump',
   drive: 'Drive',
+  flux: 'Flux',
   ro_out: 'RO out',
 }
 
@@ -28,6 +29,7 @@ export const LANE_COLOR: Record<LaneKind, string> = {
   ro_in: '#3f7f4f',
   pump: '#b8762a',
   drive: '#2f6fd0',
+  flux: '#b03a5b',
   ro_out: '#7a4fa8',
 }
 
@@ -96,6 +98,9 @@ export function laneColumn(lanes: Lane[], laneId: string): number {
   return lanes.findIndex((lane) => lane.id === laneId)
 }
 
+/** Drive and flux lines of the same kind sit closer to each other than to anything else. */
+export const TIGHT_KINDS: LaneKind[] = ['drive', 'flux']
+
 /** The stage below a given one, or null at the bottom of the fridge. */
 export function stageBelow(stage: Stage): Stage | null {
   const index = STAGES.indexOf(stage)
@@ -137,7 +142,7 @@ export const MULTIPORT: ComponentKind[] = [
 ]
 
 export function emptyDiagram(): DiagramModel {
-  const counts: Record<LaneKind, number> = { ro_in: 1, pump: 0, drive: 0, ro_out: 1 }
+  const counts: Record<LaneKind, number> = { ro_in: 1, pump: 0, drive: 0, flux: 0, ro_out: 1 }
   return {
     name: 'Untitled',
     counts,
