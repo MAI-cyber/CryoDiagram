@@ -15,7 +15,7 @@ import { STAGES, type Stage } from './types'
 
 export const BAND_HEIGHT = 160
 /** Plates span the wiring and a margin, not the whole viewport. */
-export const CANVAS_WIDTH = 700
+export const CANVAS_WIDTH = 700  // recomputed from lane count at render time
 export const PLATE_THICKNESS = 9
 /** Width of the label gutter left of the plates, in flow coordinates. */
 export const GUTTER = 250
@@ -82,8 +82,8 @@ export function snapY(stage: Stage, stages: readonly Stage[] = STAGES): number {
 
 /* ---- wires -------------------------------------------------------------- */
 
-export const WIRE_X0 = 150
-export const WIRE_SPACING = 190
+export const WIRE_X0 = 90
+export const WIRE_SPACING = 130
 /** How close a drop has to land to a wire to count as landing on it. */
 export const WIRE_SNAP_RADIUS = 85
 /** Vertical pitch of stacked components sharing one (wire, stage) slot. */
@@ -91,6 +91,11 @@ export const SLOT_PITCH = 62
 
 export function wireX(column: number): number {
   return WIRE_X0 + column * WIRE_SPACING
+}
+
+/** Width the plates need for a given number of lanes. */
+export function plateWidth(laneCount: number): number {
+  return WIRE_X0 * 2 + Math.max(0, laneCount - 1) * WIRE_SPACING
 }
 
 /** Top of the first slot in a band — clear of the plate above it. */
@@ -137,8 +142,16 @@ export const FRIDGE_SOURCE_Y: Record<Stage, number> = {
 export const FRIDGE_SOURCE_WIDTH = 789
 export const FRIDGE_SOURCE_HEIGHT = 736
 /** Downsample width before scaling back up — this is what pixelates it. */
-export const FRIDGE_PIXEL_WIDTH = 112
-export const FRIDGE_OPACITY = 0.5
+/**
+ * Horizontal crop of the source, in image pixels.
+ *
+ * The reference is a status screen: the fridge sits in the middle with readouts
+ * down both sides. Only the hardware belongs behind a wiring diagram, so the
+ * lettering is cropped away rather than faded out.
+ */
+export const FRIDGE_CROP_X0 = 224
+export const FRIDGE_CROP_X1 = 578
+export const FRIDGE_OPACITY = 0.55
 
 /** Source slice for one band: [top, bottom] in image pixels. */
 export function fridgeSlice(stage: Stage, stages: readonly Stage[] = STAGES): [number, number] {

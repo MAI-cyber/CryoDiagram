@@ -1,9 +1,9 @@
 import { ViewportPortal } from '@xyflow/react'
 
-import { CANVAS_WIDTH, GUTTER, PLATE_THICKNESS, platesFor } from './layout'
+import { GUTTER, PLATE_THICKNESS, platesFor } from './layout'
 import type { Stage } from './types'
 
-const TOTAL_WIDTH = GUTTER + CANVAS_WIDTH
+
 
 /**
  * The fridge: a flange per stage, with its name set outside on the left and
@@ -13,14 +13,14 @@ const TOTAL_WIDTH = GUTTER + CANVAS_WIDTH
  * and zoom with the nodes — a fixed overlay would slide out of register the
  * moment the canvas moved.
  */
-export function StagePlates({ stages }: { stages?: readonly Stage[] }) {
+export function StagePlates({ stages, width }: { stages?: readonly Stage[]; width: number }) {
   const plates = platesFor(stages)
   const height = plates.length * plates[0].height + 80
 
   return (
     <ViewportPortal>
       <div style={{ position: 'absolute', top: 0, left: -GUTTER, pointerEvents: 'none' }}>
-        <svg width={TOTAL_WIDTH} height={height} style={{ display: 'block', overflow: 'visible' }}>
+        <svg width={GUTTER + width} height={height} style={{ display: 'block', overflow: 'visible' }}>
           <defs>
             {plates.map((plate) => (
               <linearGradient key={plate.stage} id={`finish-${plate.stage}`} x1="0" y1="0" x2="0" y2="1">
@@ -42,7 +42,7 @@ export function StagePlates({ stages }: { stages?: readonly Stage[] }) {
                 <rect
                   x={plateLeft}
                   y={plate.y}
-                  width={CANVAS_WIDTH}
+                  width={width}
                   height={plate.height}
                   fill="rgba(17,20,24,0.012)"
                 />
@@ -62,7 +62,7 @@ export function StagePlates({ stages }: { stages?: readonly Stage[] }) {
                 <rect
                   x={plateLeft}
                   y={plate.y}
-                  width={CANVAS_WIDTH}
+                  width={width}
                   height={PLATE_THICKNESS}
                   rx={2}
                   fill={`url(#finish-${plate.stage})`}
@@ -72,7 +72,7 @@ export function StagePlates({ stages }: { stages?: readonly Stage[] }) {
                 <rect
                   x={plateLeft}
                   y={plate.y + PLATE_THICKNESS}
-                  width={CANVAS_WIDTH}
+                  width={width}
                   height={3}
                   fill="rgba(17,20,24,0.07)"
                 />

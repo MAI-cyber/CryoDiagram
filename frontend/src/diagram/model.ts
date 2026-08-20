@@ -1,106 +1,147 @@
 /**
- * A diagram is wires first, components second.
+ * A diagram is built, not declared.
  *
- * A wire runs vertically from plate to plate. A component is never free on the
- * canvas — it occupies a slot on exactly one wire at exactly one stage, and
- * several components can stack in the same slot (the published figure puts
- * 3 dB, 20 dB and a KL filter on one line at MXC). Ordering within a slot is
- * array order, which is also the order signal passes through them.
+ * Lanes come from counts the user sets. Every lane crosses every plate, and
+ * each crossing is a connector. A wire is a segment laid between two connectors
+ * on adjacent plates — dragged into place, not assumed — so an empty diagram is
+ * genuinely empty and a line only exists where someone drew it.
+ *
+ * Components sit on segments. Multi-port components carry their own connectors,
+ * which can be dragged to a plate or to another multi-port component, because a
+ * sample or a coupler is a junction rather than a link in a chain.
  */
 
-import type { ComponentKind, LineRole, Stage } from './types'
+import { STAGES, type CableMaterial, type ComponentKind, type Stage } from './types'
 
-export interface Wire {
-  id: string
-  name: string
-  role: LineRole
-  /** Column index; x is derived from it so wires stay evenly spaced. */
-  column: number
-  /** Warmest stage the wire reaches. */
-  from: Stage
-  /** Coldest stage the wire reaches. */
-  to: Stage
+export type LaneKind = 'ro_in' | 'pump' | 'drive' | 'ro_out'
+
+export const LANE_ORDER: LaneKind[] = ['ro_in', 'pump', 'drive', 'ro_out']
+
+export const LANE_LABEL: Record<LaneKind, string> = {
+  ro_in: 'RO in',
+  pump: 'Pump',
+  drive: 'Drive',
+  ro_out: 'RO out',
 }
 
-export interface PlacedComponent {
+export const LANE_COLOR: Record<LaneKind, string> = {
+  ro_in: '#3f7f4f',
+  pump: '#b8762a',
+  drive: '#2f6fd0',
+  ro_out: '#7a4fa8',
+}
+
+export interface Lane {
+  id: string
+  kind: LaneKind
+  /** 1-based position within its own kind, for labelling. */
+  index: number
+}
+
+export interface Segment {
+  id: string
+  laneId: string
+  /** The warmer plate. `to` is always the next stage down. */
+  from: Stage
+  material: CableMaterial
+}
+
+export interface Placed {
   id: string
   kind: ComponentKind
-  wireId: string
-  stage: Stage
+  segmentId: string
+  /** Slot down the segment. Attenuators are pinned to 0, under the plate. */
+  order: number
   text: string
-  portCount?: number
 }
 
-/**
- * A horizontal run between two wires.
- *
- * The whiteboard does not keep its lines straight — the pump turns into the
- * circulator, and the chip hands its output across to the readout line. A link
- * is that turn: down the source wire, across, and up or down into the target.
- */
-export interface Link {
+/** A free connection between two ports that are not a plain lane segment. */
+export interface Junction {
   id: string
-  fromWire: string
-  toWire: string
-  stage: Stage
-  /** Slot row the crossing sits at, so it clears the components in that band. */
-  order: number
+  from: PortRef
+  to: PortRef
+  material: CableMaterial
 }
+
+export type PortRef =
+  | { type: 'plate'; laneId: string; stage: Stage }
+  | { type: 'component'; componentId: string; port: number }
 
 export interface DiagramModel {
   name: string
-  wires: Wire[]
-  components: PlacedComponent[]
-  links: Link[]
+  counts: Record<LaneKind, number>
+  lanes: Lane[]
+  segments: Segment[]
+  components: Placed[]
+  junctions: Junction[]
 }
 
 let seq = 0
-export const nextComponentId = () => `c${++seq}`
+export const nextId = (prefix: string) => `${prefix}${++seq}`
 
-/**
- * Emmy, read off the whiteboard photo.
- *
- * Confident: the three lines and their names, the HEMT and isolator on the
- * output at 4K, the TWPA and circulator at CP, the sample at MXC, and the
- * 20/10 attenuators at 4K and Still.
- *
- * Less confident, worth checking against the board: the CP and MXC attenuator
- * values on both input lines, and whether the pump reaches the circulator
- * through a directional coupler or joins it directly.
- */
-export const EMMY: DiagramModel = {
-  name: 'Emmy',
-  wires: [
-    { id: 'ro_in', name: 'RO in', role: 'readout_in', column: 0, from: 'RT', to: 'MXC' },
-    { id: 'pump', name: 'Pump', role: 'pump', column: 1, from: 'RT', to: 'CP' },
-    { id: 'ro_out', name: 'RO out', role: 'readout_out', column: 2, from: 'RT', to: 'MXC' },
-  ],
-  components: [
-    // readout in — attenuated down the stack
-    { id: 'e1', kind: 'attenuator', wireId: 'ro_in', stage: '4K', text: '20' },
-    { id: 'e2', kind: 'attenuator', wireId: 'ro_in', stage: 'Still', text: '10' },
-    { id: 'e3', kind: 'attenuator', wireId: 'ro_in', stage: 'CP', text: '20' },
-    { id: 'e4', kind: 'attenuator', wireId: 'ro_in', stage: 'MXC', text: '20' },
+/** Lanes in drawing order: inputs, pump, drive, then outputs. */
+export function lanesFor(counts: Record<LaneKind, number>): Lane[] {
+  const lanes: Lane[] = []
+  for (const kind of LANE_ORDER) {
+    for (let i = 0; i < counts[kind]; i += 1) {
+      lanes.push({ id: `${kind}_${i + 1}`, kind, index: i + 1 })
+    }
+  }
+  return lanes
+}
 
-    // pump
-    { id: 'e5', kind: 'attenuator', wireId: 'pump', stage: '4K', text: '20' },
-    { id: 'e6', kind: 'attenuator', wireId: 'pump', stage: 'Still', text: '10' },
-    { id: 'e7', kind: 'attenuator', wireId: 'pump', stage: 'CP', text: '30' },
-    { id: 'e8', kind: 'circulator', wireId: 'pump', stage: 'CP', text: '' },
+export function laneColumn(lanes: Lane[], laneId: string): number {
+  return lanes.findIndex((lane) => lane.id === laneId)
+}
 
-    // readout out — amplified on the way up
-    { id: 'e9', kind: 'amplifier', wireId: 'ro_out', stage: '4K', text: 'H' },
-    { id: 'e10', kind: 'isolator', wireId: 'ro_out', stage: '4K', text: '' },
-    { id: 'e11', kind: 'directional_coupler', wireId: 'ro_out', stage: 'CP', text: '' },
-    { id: 'e12', kind: 'amplifier', wireId: 'ro_out', stage: 'CP', text: 'T' },
+/** The stage below a given one, or null at the bottom of the fridge. */
+export function stageBelow(stage: Stage): Stage | null {
+  const index = STAGES.indexOf(stage)
+  return index >= 0 && index < STAGES.length - 1 ? STAGES[index + 1] : null
+}
 
-    // the chip
-    { id: 'e13', kind: 'sample', wireId: 'ro_in', stage: 'MXC', text: 'DUT', portCount: 3 },
-  ],
-  links: [
-    // pump joins the output chain through the circulator at CP
-    { id: 'k1', fromWire: 'pump', toWire: 'ro_out', stage: 'CP', order: 1 },
-    // the chip hands its output across to the readout line
-    { id: 'k2', fromWire: 'ro_in', toWire: 'ro_out', stage: 'MXC', order: 1 },
-  ],
+export function areAdjacent(a: Stage, b: Stage): boolean {
+  return Math.abs(STAGES.indexOf(a) - STAGES.indexOf(b)) === 1
+}
+
+/** How many ports a component exposes. Three for a coupler, always. */
+export function portCountFor(kind: ComponentKind, fallback = 2): number {
+  switch (kind) {
+    case 'directional_coupler':
+    case 'circulator':
+    case 'bias_t':
+      return 3
+    case 'hybrid':
+    case 'iq_mixer':
+      return 4
+    case 'sample':
+      return 3
+    case 'mw_source':
+    case 'dc_source':
+    case 'spectrum_analyzer':
+      return 1
+    default:
+      return fallback
+  }
+}
+
+export const MULTIPORT: ComponentKind[] = [
+  'directional_coupler',
+  'circulator',
+  'bias_t',
+  'hybrid',
+  'iq_mixer',
+  'sample',
+]
+
+export function emptyDiagram(): DiagramModel {
+  const counts: Record<LaneKind, number> = { ro_in: 1, pump: 0, drive: 0, ro_out: 1 }
+  return {
+    name: 'Untitled',
+    counts,
+    lanes: lanesFor(counts),
+    segments: [],
+    components: [],
+    junctions: [],
+  }
 }

@@ -55,3 +55,6 @@ export interface Library {
   stages: StageEntry[]
   components: CatalogEntry[]
 }
+
+/** The values the legend offers, plus the 30 dB seen on Emmy's pump line. */
+export const ATTENUATOR_VALUES = ['30', '20', '10', '6', '3'] as const

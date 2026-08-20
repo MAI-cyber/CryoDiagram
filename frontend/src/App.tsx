@@ -1,184 +1,372 @@
 import { useCallback, useMemo, useState } from 'react'
-import {
-  Controls,
-  MiniMap,
-  ReactFlow,
-  ReactFlowProvider,
-  useReactFlow,
-  type Node,
-} from '@xyflow/react'
+import { Controls, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
 import { ComponentNode, type ComponentNodeType } from './diagram/ComponentNode'
-import { Palette } from './diagram/Palette'
+import { ControlPanel } from './diagram/ControlPanel'
 import { Fridge } from './diagram/Fridge'
+import { Palette } from './diagram/Palette'
 import { StagePlates } from './diagram/StagePlates'
-import { Wires } from './diagram/Wires'
+import { Wiring, laneX, plateY } from './diagram/Wiring'
 import { PALETTE_BY_KIND } from './diagram/catalog'
-import { BAND_HEIGHT, columnAt, slotY, wireX } from './diagram/layout'
-import { EMMY, nextComponentId, type DiagramModel, type PlacedComponent } from './diagram/model'
-import { STAGES, type ComponentKind, type Stage } from './diagram/types'
+import { BAND_HEIGHT, plateWidth, slotY } from './diagram/layout'
+import {
+  MULTIPORT,
+  areAdjacent,
+  emptyDiagram,
+  lanesFor,
+  nextId,
+  portCountFor,
+  type DiagramModel,
+  type LaneKind,
+  type PortRef,
+  type Placed,
+} from './diagram/model'
+import { STAGES, type CableMaterial, type ComponentKind, type Stage } from './diagram/types'
 
-/**
- * Nodes are derived from the model, never the other way round.
- *
- * That is what makes "a component sits on a wire" structural rather than a
- * rule someone has to remember to enforce: there is no position to set that
- * is not a (wire, stage, order) slot.
- */
-function nodesFrom(model: DiagramModel): ComponentNodeType[] {
-  const columnOf = new Map(model.wires.map((wire) => [wire.id, wire.column]))
-  const filled = new Map<string, number>()
-
-  return model.components.map((component) => {
-    const key = `${component.wireId}:${component.stage}`
-    const order = filled.get(key) ?? 0
-    filled.set(key, order + 1)
-
-    const entry = PALETTE_BY_KIND.get(component.kind)
-    const isSample = component.kind === 'sample'
-    // Matches the sample glyph's fixed box, so it centres on its wire.
-    const width = isSample ? 120 : 44
-
-    return {
-      id: component.id,
-      type: 'component' as const,
-      position: {
-        x: wireX(columnOf.get(component.wireId) ?? 0) - width / 2,
-        y: slotY(component.stage, order),
-      },
-      draggable: false,
-      data: {
-        kind: component.kind,
-        text: component.text || (entry?.short ?? ''),
-        ports: entry?.ports ?? ['in', 'out'],
-        portCount: component.portCount ?? 3,
-        stage: component.stage,
-      },
-    }
-  })
-}
+const HIT_RADIUS = 26
 
 function Editor() {
-  const [model, setModel] = useState<DiagramModel>(EMMY)
-  const [selected, setSelected] = useState<string[]>([])
-  const [hoverColumn, setHoverColumn] = useState<number | null>(null)
+  const [model, setModel] = useState<DiagramModel>(emptyDiagram)
+  const [selectedSegments, setSelectedSegments] = useState<string[]>([])
+  const [selectedComponentId, setSelectedComponentId] = useState<string | null>(null)
+  const [pending, setPending] = useState<{ from: PortRef; x: number; y: number } | null>(null)
   const { screenToFlowPosition } = useReactFlow()
 
   const nodeTypes = useMemo(() => ({ component: ComponentNode }), [])
-  const nodes = useMemo(() => nodesFrom(model), [model])
-  const columns = useMemo(() => model.wires.map((wire) => wire.column), [model.wires])
+  const width = plateWidth(model.lanes.length)
 
-  /** Where a pointer currently sits, as a wire column and a stage. */
-  const resolveDrop = useCallback(
-    (clientX: number, clientY: number) => {
-      const point = screenToFlowPosition({ x: clientX, y: clientY })
-      const column = columnAt(point.x, columns)
-      if (column === null) return null
-      const wire = model.wires.find((w) => w.column === column)
-      if (!wire) return null
-      const stage = stageWithin(point.y, wire)
-      return stage ? { wire, stage } : null
+  /* ---- geometry ------------------------------------------------------- */
+
+  const componentPosition = useCallback(
+    (component: Placed) => {
+      const segment = model.segments.find((s) => s.id === component.segmentId)
+      if (!segment) return null
+      return {
+        x: laneX(model.lanes, segment.laneId),
+        y: slotY(segment.from, component.order) + 22,
+      }
     },
-    [columns, model.wires, screenToFlowPosition],
+    [model.lanes, model.segments],
   )
+
+  const portPosition = useCallback(
+    (port: PortRef) => {
+      if (port.type === 'plate') {
+        return { x: laneX(model.lanes, port.laneId), y: plateY(port.stage) }
+      }
+      const component = model.components.find((c) => c.id === port.componentId)
+      if (!component) return null
+      const centre = componentPosition(component)
+      if (!centre) return null
+      const total = portCountFor(component.kind)
+      const spread = component.kind === 'sample' ? 100 : 40
+      const offset = total === 1 ? 0 : (port.port / (total - 1) - 0.5) * spread
+      return { x: centre.x + offset, y: centre.y + 26 }
+    },
+    [componentPosition, model.components, model.lanes],
+  )
+
+  const nodes = useMemo<ComponentNodeType[]>(() => {
+    return model.components.flatMap((component) => {
+      const centre = componentPosition(component)
+      if (!centre) return []
+      const entry = PALETTE_BY_KIND.get(component.kind)
+      const isSample = component.kind === 'sample'
+      const w = isSample ? 120 : 44
+      const h = isSample ? 52 : 44
+      return [
+        {
+          id: component.id,
+          type: 'component' as const,
+          position: { x: centre.x - w / 2, y: centre.y - h / 2 },
+          draggable: false,
+          selected: component.id === selectedComponentId,
+          data: {
+            kind: component.kind,
+            text: component.text || (entry?.short ?? ''),
+            ports: [],
+            portCount: portCountFor(component.kind),
+            stage: 'MXC' as Stage,
+          },
+        },
+      ]
+    })
+  }, [componentPosition, model.components, selectedComponentId])
+
+  /* ---- laying wire ---------------------------------------------------- */
+
+  const onConnectorDown = useCallback(
+    (port: PortRef, event: React.PointerEvent) => {
+      event.stopPropagation()
+      const point = screenToFlowPosition({ x: event.clientX, y: event.clientY })
+      setPending({ from: port, x: point.x, y: point.y })
+    },
+    [screenToFlowPosition],
+  )
+
+  const onPointerMove = useCallback(
+    (event: React.PointerEvent) => {
+      if (!pending) return
+      const point = screenToFlowPosition({ x: event.clientX, y: event.clientY })
+      setPending((current) => (current ? { ...current, x: point.x, y: point.y } : null))
+    },
+    [pending, screenToFlowPosition],
+  )
+
+  /** Which connector, if any, sits under a point in flow coordinates. */
+  const connectorAt = useCallback(
+    (x: number, y: number): PortRef | null => {
+      for (const lane of model.lanes) {
+        const lx = laneX(model.lanes, lane.id)
+        if (Math.abs(x - lx) > HIT_RADIUS) continue
+        for (const stage of STAGES) {
+          if (Math.abs(y - plateY(stage)) <= HIT_RADIUS) {
+            return { type: 'plate', laneId: lane.id, stage }
+          }
+        }
+      }
+      for (const component of model.components) {
+        if (!MULTIPORT.includes(component.kind)) continue
+        const total = portCountFor(component.kind)
+        for (let p = 0; p < total; p += 1) {
+          const pos = portPosition({ type: 'component', componentId: component.id, port: p })
+          if (pos && Math.hypot(pos.x - x, pos.y - y) <= HIT_RADIUS) {
+            return { type: 'component', componentId: component.id, port: p }
+          }
+        }
+      }
+      return null
+    },
+    [model.components, model.lanes, portPosition],
+  )
+
+  const onPointerUp = useCallback(
+    (event: React.PointerEvent) => {
+      if (!pending) return
+      const point = screenToFlowPosition({ x: event.clientX, y: event.clientY })
+      const target = connectorAt(point.x, point.y)
+      setPending(null)
+      if (!target) return
+
+      const from = pending.from
+      // Same lane, adjacent plates: an ordinary wire run.
+      if (
+        from.type === 'plate' &&
+        target.type === 'plate' &&
+        from.laneId === target.laneId &&
+        areAdjacent(from.stage, target.stage)
+      ) {
+        const upper =
+          STAGES.indexOf(from.stage) < STAGES.indexOf(target.stage) ? from.stage : target.stage
+        setModel((current) =>
+          current.segments.some((s) => s.laneId === from.laneId && s.from === upper)
+            ? current
+            : {
+                ...current,
+                segments: [
+                  ...current.segments,
+                  { id: nextId('s'), laneId: from.laneId, from: upper, material: 'copper' },
+                ],
+              },
+        )
+        return
+      }
+
+      // Anything else that is not the port it started on: a junction.
+      const same =
+        from.type === target.type &&
+        JSON.stringify(from) === JSON.stringify(target)
+      if (!same) {
+        setModel((current) => ({
+          ...current,
+          junctions: [
+            ...current.junctions,
+            { id: nextId('j'), from, to: target, material: 'copper' },
+          ],
+        }))
+      }
+    },
+    [connectorAt, pending, screenToFlowPosition],
+  )
+
+  /* ---- placing components --------------------------------------------- */
 
   const onDrop = useCallback(
     (event: React.DragEvent) => {
       event.preventDefault()
-      setHoverColumn(null)
-
       const kind = event.dataTransfer.getData('application/cryodiagram') as ComponentKind
       const entry = PALETTE_BY_KIND.get(kind)
       if (!entry) return
 
-      // Missing every wire is a no-op, not a floating component.
-      const target = resolveDrop(event.clientX, event.clientY)
-      if (!target) return
+      const point = screenToFlowPosition({ x: event.clientX, y: event.clientY })
 
-      const placed: PlacedComponent = {
-        id: nextComponentId(),
-        kind,
-        wireId: target.wire.id,
-        stage: target.stage,
-        text: entry.variants?.[0] ?? entry.short,
-        portCount: entry.defaultPortCount,
-      }
-      setModel((current) => ({ ...current, components: [...current.components, placed] }))
+      // Find the segment under the cursor: right lane, right band.
+      const band = Math.floor(point.y / BAND_HEIGHT)
+      const stage = STAGES[Math.min(Math.max(band, 0), STAGES.length - 1)]
+      const lane = model.lanes.find(
+        (l) => Math.abs(point.x - laneX(model.lanes, l.id)) <= HIT_RADIUS + 12,
+      )
+      if (!lane) return
+      const segment = model.segments.find((s) => s.laneId === lane.id && s.from === stage)
+      if (!segment) return
+
+      setModel((current) => {
+        const taken = current.components.filter((c) => c.segmentId === segment.id)
+        // Attenuators always sit directly beneath the plate; everything else
+        // takes the next free slot down.
+        const order = kind === 'attenuator' ? 0 : taken.length
+        const shifted =
+          kind === 'attenuator'
+            ? current.components.map((c) =>
+                c.segmentId === segment.id ? { ...c, order: c.order + 1 } : c,
+              )
+            : current.components
+        return {
+          ...current,
+          components: [
+            ...shifted,
+            {
+              id: nextId('c'),
+              kind,
+              segmentId: segment.id,
+              order,
+              text: entry.variants?.[0] ?? entry.short,
+            },
+          ],
+        }
+      })
     },
-    [resolveDrop],
+    [model.lanes, model.segments, screenToFlowPosition],
   )
 
-  /**
-   * Memoised, and a no-op when the selection is unchanged.
-   *
-   * React Flow re-subscribes whenever this identity changes, so an inline
-   * arrow re-fires the handler on every render; returning the previous array
-   * when the ids already match is what stops that becoming an update loop.
-   */
-  const onSelectionChange = useCallback(({ nodes: picked }: { nodes: Node[] }) => {
-    const ids = picked.map((node) => node.id)
-    setSelected((previous) =>
-      previous.length === ids.length && previous.every((id, i) => id === ids[i])
-        ? previous
-        : ids,
+  /* ---- selection and edits -------------------------------------------- */
+
+  const onSegmentClick = useCallback((id: string, additive: boolean) => {
+    setSelectedComponentId(null)
+    setSelectedSegments((current) =>
+      additive
+        ? current.includes(id)
+          ? current.filter((s) => s !== id)
+          : [...current, id]
+        : [id],
     )
   }, [])
 
-  const removeSelected = useCallback(() => {
-    if (selected.length === 0) return
-    setModel((current) => ({
-      ...current,
-      components: current.components.filter((component) => !selected.includes(component.id)),
-    }))
-    setSelected([])
-  }, [selected])
+  const setCount = useCallback((kind: LaneKind, value: number) => {
+    setModel((current) => {
+      const counts = { ...current.counts, [kind]: value }
+      const lanes = lanesFor(counts)
+      const live = new Set(lanes.map((l) => l.id))
+      const segments = current.segments.filter((s) => live.has(s.laneId))
+      const segmentIds = new Set(segments.map((s) => s.id))
+      return {
+        ...current,
+        counts,
+        lanes,
+        segments,
+        components: current.components.filter((c) => segmentIds.has(c.segmentId)),
+      }
+    })
+  }, [])
+
+  const setMaterial = useCallback(
+    (material: CableMaterial) =>
+      setModel((current) => ({
+        ...current,
+        segments: current.segments.map((s) =>
+          selectedSegments.includes(s.id) ? { ...s, material } : s,
+        ),
+      })),
+    [selectedSegments],
+  )
+
+  const setAttenuatorValue = useCallback(
+    (text: string) =>
+      setModel((current) => ({
+        ...current,
+        components: current.components.map((c) =>
+          c.id === selectedComponentId ? { ...c, text } : c,
+        ),
+      })),
+    [selectedComponentId],
+  )
+
+  const deleteSelection = useCallback(() => {
+    setModel((current) => {
+      const gone = new Set(selectedSegments)
+      return {
+        ...current,
+        segments: current.segments.filter((s) => !gone.has(s.id)),
+        components: current.components.filter(
+          (c) => !gone.has(c.segmentId) && c.id !== selectedComponentId,
+        ),
+      }
+    })
+    setSelectedSegments([])
+    setSelectedComponentId(null)
+  }, [selectedComponentId, selectedSegments])
+
+  const selectedComponent =
+    model.components.find((c) => c.id === selectedComponentId) ?? null
 
   return (
-    <div
-      style={{ flex: 1, height: '100%' }}
-      tabIndex={-1}
-      onKeyDown={(event) => {
-        if (event.key === 'Delete' || event.key === 'Backspace') removeSelected()
-      }}
-    >
-      <ReactFlow
-        nodes={nodes}
-        edges={[]}
-        nodeTypes={nodeTypes}
-        onSelectionChange={onSelectionChange}
-        onDrop={onDrop}
-        onDragOver={(event) => {
-          event.preventDefault()
-          event.dataTransfer.dropEffect = 'move'
-          const target = resolveDrop(event.clientX, event.clientY)
-          setHoverColumn(target ? target.wire.column : null)
-        }}
-        onDragLeave={() => setHoverColumn(null)}
-        nodesDraggable={false}
-        nodesConnectable={false}
-        minZoom={0.15}
-        defaultViewport={{ x: 300, y: 70, zoom: 0.8 }}
-        proOptions={{ hideAttribution: true }}
+    <>
+      <div
+        style={{ flex: 1, height: '100%' }}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
       >
-        <Fridge />
-        <StagePlates />
-        <Wires wires={model.wires} links={model.links} highlight={hoverColumn} />
-        
-        <Controls />
-        <MiniMap pannable zoomable />
-      </ReactFlow>
-    </div>
-  )
-}
+        <ReactFlow
+          nodes={nodes}
+          edges={[]}
+          nodeTypes={nodeTypes}
+          onNodeClick={(_, node) => {
+            setSelectedSegments([])
+            setSelectedComponentId(node.id)
+          }}
+          onPaneClick={() => {
+            setSelectedSegments([])
+            setSelectedComponentId(null)
+          }}
+          onDrop={onDrop}
+          onDragOver={(event) => {
+            event.preventDefault()
+            event.dataTransfer.dropEffect = 'move'
+          }}
+          nodesDraggable={false}
+          nodesConnectable={false}
+          panOnDrag={!pending}
+          minZoom={0.15}
+          defaultViewport={{ x: 340, y: 90, zoom: 0.85 }}
+          proOptions={{ hideAttribution: true }}
+        >
+          <Fridge width={width} />
+          <StagePlates width={width} />
+          <Wiring
+            model={model}
+            selected={selectedSegments}
+            pending={pending}
+            onConnectorDown={onConnectorDown}
+            onSegmentClick={onSegmentClick}
+            portPosition={portPosition}
+          />
+          <Controls />
+          <MiniMap pannable zoomable />
+        </ReactFlow>
+      </div>
 
-/** A stage only counts if the wire actually reaches it. */
-function stageWithin(y: number, wire: { from: Stage; to: Stage }): Stage | null {
-  const index = Math.floor(y / BAND_HEIGHT)
-  const clamped = Math.min(Math.max(index, 0), STAGES.length - 1)
-  const first = STAGES.indexOf(wire.from)
-  const last = STAGES.indexOf(wire.to)
-  return clamped >= first && clamped <= last ? STAGES[clamped] : null
+      <ControlPanel
+        model={model}
+        selectedSegments={selectedSegments}
+        selectedComponent={selectedComponent}
+        onCount={setCount}
+        onMaterial={setMaterial}
+        onAttenuatorValue={setAttenuatorValue}
+        onDeleteSelection={deleteSelection}
+      />
+    </>
+  )
 }
 
 export default function App() {

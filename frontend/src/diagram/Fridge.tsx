@@ -1,56 +1,38 @@
-import { useEffect, useState } from 'react'
 import { ViewportPortal } from '@xyflow/react'
 
 import fridgeUrl from '../assets/fridge.png'
 import {
   BAND_HEIGHT,
-  CANVAS_WIDTH,
+  FRIDGE_CROP_X0,
+  FRIDGE_CROP_X1,
   FRIDGE_OPACITY,
-  FRIDGE_PIXEL_WIDTH,
   FRIDGE_SOURCE_HEIGHT,
   FRIDGE_SOURCE_WIDTH,
   fridgeSlice,
 } from './layout'
 import { STAGES, type Stage } from './types'
 
+const CROP_WIDTH = FRIDGE_CROP_X1 - FRIDGE_CROP_X0
+
 /**
- * The fridge photograph, pixelated, behind the wiring.
+ * The fridge photograph behind the wiring — full resolution, hardware only.
  *
- * Pixelation is done by drawing the image into a small canvas and scaling that
- * back up — `image-rendering: pixelated` alone does nothing here, because the
- * photograph is being scaled *down* to canvas width and downscaling has no
- * pixels to enlarge.
+ * The reference is a status screen with readouts down both sides; those columns
+ * are cropped away rather than faded, since a label from another diagram is
+ * worse than no label.
  *
- * Each band draws its own slice of the source, stretched from the flange above
- * to the flange below. The real fridge spaces its plates unevenly; the canvas
- * spaces its bands evenly. Slicing per band is what keeps every plate aligned
- * rather than only the two you happened to anchor on.
+ * Each band draws its own slice, stretched from the flange above it to the
+ * flange below. A real fridge spaces its plates unevenly and the canvas spaces
+ * its bands evenly, so anchoring the whole image on one pair of flanges would
+ * leave every other plate drifting.
  */
-export function Fridge({ stages = STAGES }: { stages?: readonly Stage[] }) {
-  const [pixelated, setPixelated] = useState<string | null>(null)
-
-  useEffect(() => {
-    const image = new Image()
-    image.src = fridgeUrl
-    image.onload = () => {
-      const height = Math.round(
-        FRIDGE_PIXEL_WIDTH * (FRIDGE_SOURCE_HEIGHT / FRIDGE_SOURCE_WIDTH),
-      )
-      const canvas = document.createElement('canvas')
-      canvas.width = FRIDGE_PIXEL_WIDTH
-      canvas.height = height
-      const context = canvas.getContext('2d')
-      if (!context) return
-      context.imageSmoothingEnabled = true
-      context.drawImage(image, 0, 0, FRIDGE_PIXEL_WIDTH, height)
-      setPixelated(canvas.toDataURL())
-    }
-  }, [])
-
-  if (!pixelated) return null
-
-  const scale = FRIDGE_PIXEL_WIDTH / FRIDGE_SOURCE_WIDTH
-
+export function Fridge({
+  stages = STAGES,
+  width,
+}: {
+  stages?: readonly Stage[]
+  width: number
+}) {
   return (
     <ViewportPortal>
       <div
@@ -64,8 +46,7 @@ export function Fridge({ stages = STAGES }: { stages?: readonly Stage[] }) {
       >
         {stages.map((stage, index) => {
           const [srcTop, srcBottom] = fridgeSlice(stage, stages)
-          const srcHeight = (srcBottom - srcTop) * scale
-          const zoom = BAND_HEIGHT / srcHeight
+          const zoom = BAND_HEIGHT / (srcBottom - srcTop)
 
           return (
             <div
@@ -74,21 +55,20 @@ export function Fridge({ stages = STAGES }: { stages?: readonly Stage[] }) {
                 position: 'absolute',
                 top: index * BAND_HEIGHT,
                 left: 0,
-                width: CANVAS_WIDTH,
+                width,
                 height: BAND_HEIGHT,
                 overflow: 'hidden',
               }}
             >
               <img
-                src={pixelated}
+                src={fridgeUrl}
                 alt=""
                 style={{
                   position: 'absolute',
-                  top: -srcTop * scale * zoom,
-                  left: 0,
-                  width: CANVAS_WIDTH,
-                  height: FRIDGE_SOURCE_HEIGHT * scale * zoom,
-                  imageRendering: 'pixelated',
+                  top: -srcTop * zoom,
+                  left: -FRIDGE_CROP_X0 * (width / CROP_WIDTH),
+                  width: FRIDGE_SOURCE_WIDTH * (width / CROP_WIDTH),
+                  height: FRIDGE_SOURCE_HEIGHT * zoom,
                 }}
               />
             </div>
