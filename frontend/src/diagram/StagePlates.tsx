@@ -13,13 +13,21 @@ import type { Stage } from './types'
  * and zoom with the nodes — a fixed overlay would slide out of register the
  * moment the canvas moved.
  */
-export function StagePlates({ stages, width }: { stages?: readonly Stage[]; width: number }) {
+export function StagePlates({
+  stages,
+  x0,
+  width,
+}: {
+  stages?: readonly Stage[]
+  x0: number
+  width: number
+}) {
   const plates = platesFor(stages)
   const height = plates.length * plates[0].height + 80
 
   return (
     <ViewportPortal>
-      <div style={{ position: 'absolute', top: 0, left: -GUTTER, pointerEvents: 'none', zIndex: -2 }}>
+      <div style={{ position: 'absolute', top: 0, left: x0 - GUTTER, pointerEvents: 'none', zIndex: -2 }}>
         <svg width={GUTTER + width} height={height} style={{ display: 'block', overflow: 'visible' }}>
           <defs>
             {plates.map((plate) => (

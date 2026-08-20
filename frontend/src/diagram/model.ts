@@ -66,6 +66,8 @@ export interface Junction {
 export type PortRef =
   | { type: 'plate'; laneId: string; stage: Stage }
   | { type: 'component'; componentId: string; port: number }
+  /** The fixed sample box below the coldest plate. */
+  | { type: 'sample'; side: 'left' | 'right' | 'top'; index: number }
 
 export interface DiagramModel {
   name: string
@@ -156,6 +158,9 @@ function samePort(a: PortRef, b: PortRef): boolean {
   if (a.type === 'component' && b.type === 'component') {
     return a.componentId === b.componentId && a.port === b.port
   }
+  if (a.type === 'sample' && b.type === 'sample') {
+    return a.side === b.side && a.index === b.index
+  }
   return false
 }
 
@@ -176,7 +181,9 @@ export function portIsFull(
   )
   if (junctionUsed) return true
 
-  if (port.type === 'component') {
+  // A component port and a sample port each take exactly one cable, so the
+  // junction check above is the whole rule for them.
+  if (port.type === 'component' || port.type === 'sample') {
     return false
   }
 

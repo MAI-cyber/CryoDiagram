@@ -29,9 +29,11 @@ const CROP_WIDTH = FRIDGE_CROP_X1 - FRIDGE_CROP_X0
 export function Fridge({
   stages = STAGES,
   width,
+  left,
 }: {
   stages?: readonly Stage[]
   width: number
+  left: number
 }) {
   return (
     <ViewportPortal>
@@ -39,7 +41,7 @@ export function Fridge({
         style={{
           position: 'absolute',
           top: 0,
-          left: 0,
+          left,
           pointerEvents: 'none',
           opacity: FRIDGE_OPACITY,
           // Behind the nodes. ViewportPortal shares a stacking context with

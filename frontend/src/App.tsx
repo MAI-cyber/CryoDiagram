@@ -9,7 +9,15 @@ import { Palette } from './diagram/Palette'
 import { StagePlates } from './diagram/StagePlates'
 import { Wiring, laneX, plateY } from './diagram/Wiring'
 import { PALETTE_BY_KIND } from './diagram/catalog'
-import { BAND_HEIGHT, plateWidth, slotY } from './diagram/layout'
+import {
+  BAND_HEIGHT,
+  FRIDGE_WIDTH,
+  CENTER_X,
+  plateSpan,
+  sampleBox,
+  samplePort,
+  slotY,
+} from './diagram/layout'
 import {
   MULTIPORT,
   areAdjacent,
@@ -35,8 +43,12 @@ function Editor() {
   const [pending, setPending] = useState<{ from: PortRef; x: number; y: number } | null>(null)
   const { screenToFlowPosition } = useReactFlow()
 
+  // Locked on open, so a stray scroll cannot shift the view before anything
+  // has been drawn. The padlock in the controls releases it.
+  const [locked, setLocked] = useState(true)
+
   const nodeTypes = useMemo(() => ({ component: ComponentNode }), [])
-  const width = plateWidth(model.lanes.length)
+  const span = plateSpan(model.lanes.length)
 
   /* ---- geometry ------------------------------------------------------- */
 
@@ -57,6 +69,16 @@ function Editor() {
       if (port.type === 'plate') {
         return { x: laneX(model.lanes, port.laneId), y: plateY(port.stage) }
       }
+      if (port.type === 'sample') {
+        const box = sampleBox(model.counts.drive, STAGES.length)
+        const count =
+          port.side === 'left'
+            ? model.counts.ro_in
+            : port.side === 'right'
+              ? model.counts.ro_out
+              : model.counts.drive
+        return samplePort(port.side, port.index, count, box)
+      }
       const component = model.components.find((c) => c.id === port.componentId)
       if (!component) return null
       const centre = componentPosition(component)
@@ -66,7 +88,7 @@ function Editor() {
       const offset = total === 1 ? 0 : (port.port / (total - 1) - 0.5) * spread
       return { x: centre.x + offset, y: centre.y + 26 }
     },
-    [componentPosition, model.components, model.lanes],
+    [componentPosition, model.components, model.counts, model.lanes],
   )
 
   const nodes = useMemo<ComponentNodeType[]>(() => {
@@ -128,6 +150,21 @@ function Editor() {
           }
         }
       }
+      const box = sampleBox(model.counts.drive, STAGES.length)
+      const sides: Array<['left' | 'right' | 'top', number]> = [
+        ['left', model.counts.ro_in],
+        ['right', model.counts.ro_out],
+        ['top', model.counts.drive],
+      ]
+      for (const [side, count] of sides) {
+        for (let i = 0; i < count; i += 1) {
+          const at = samplePort(side, i, count, box)
+          if (Math.hypot(at.x - x, at.y - y) <= HIT_RADIUS) {
+            return { type: 'sample', side, index: i }
+          }
+        }
+      }
+
       for (const component of model.components) {
         if (!MULTIPORT.includes(component.kind)) continue
         const total = portCountFor(component.kind)
@@ -140,7 +177,7 @@ function Editor() {
       }
       return null
     },
-    [model.components, model.lanes, portPosition],
+    [model.components, model.counts, model.lanes, portPosition],
   )
 
   const onPointerUp = useCallback(
@@ -342,13 +379,17 @@ function Editor() {
           }}
           nodesDraggable={false}
           nodesConnectable={false}
-          panOnDrag={!pending}
+          panOnDrag={!pending && !locked}
+          zoomOnScroll={!locked}
+          zoomOnPinch={!locked}
+          zoomOnDoubleClick={false}
+          elementsSelectable
           minZoom={0.15}
           defaultViewport={{ x: 340, y: 90, zoom: 0.85 }}
           proOptions={{ hideAttribution: true }}
         >
-          <Fridge width={width} />
-          <StagePlates width={width} />
+          <Fridge width={FRIDGE_WIDTH} left={CENTER_X - FRIDGE_WIDTH / 2} />
+          <StagePlates x0={span.x0} width={span.width} />
           <Wiring
             model={model}
             selected={selectedSegments}
@@ -357,7 +398,7 @@ function Editor() {
             onSegmentClick={onSegmentClick}
             portPosition={portPosition}
           />
-          <Controls />
+          <Controls onInteractiveChange={(interactive) => setLocked(!interactive)} />
         </ReactFlow>
       </div>
 

@@ -93,9 +93,61 @@ export function wireX(column: number): number {
   return WIRE_X0 + column * WIRE_SPACING
 }
 
-/** Width the plates need for a given number of lanes. */
-export function plateWidth(laneCount: number): number {
-  return WIRE_X0 * 2 + Math.max(0, laneCount - 1) * WIRE_SPACING
+/**
+ * Lanes are laid out from a fixed centre with fixed spacing.
+ *
+ * Adding a line widens the plates outward; it does not squeeze the existing
+ * connectors together, and it does not resize the fridge behind them. The
+ * photograph is a fixed object — a diagram with eight lines is not a picture
+ * of a bigger fridge.
+ */
+/** Lane headings sit above the warmest plate. */
+export const LANE_LABELS_Y = -18
+
+export const CENTER_X = 360
+export const FRIDGE_WIDTH = 400
+export const PLATE_MARGIN = 70
+
+export function laneXAt(index: number, count: number): number {
+  return CENTER_X + (index - (count - 1) / 2) * WIRE_SPACING
+}
+
+export function plateSpan(count: number): { x0: number; width: number } {
+  const half = Math.max(
+    FRIDGE_WIDTH / 2,
+    ((Math.max(count, 1) - 1) / 2) * WIRE_SPACING + PLATE_MARGIN,
+  )
+  return { x0: CENTER_X - half, width: half * 2 }
+}
+
+/* ---- the sample box ----------------------------------------------------- */
+
+export const SAMPLE_GAP = 46
+export const SAMPLE_HEIGHT = 74
+
+export function sampleBox(driveCount: number, stageCount: number) {
+  const width = Math.max(220, driveCount * 46 + 70)
+  return {
+    x: CENTER_X - width / 2,
+    y: stageCount * BAND_HEIGHT + SAMPLE_GAP,
+    width,
+    height: SAMPLE_HEIGHT,
+  }
+}
+
+/** Ports on the sample: RO in down the left, RO out down the right, drive on top. */
+export function samplePort(
+  side: 'left' | 'right' | 'top',
+  index: number,
+  count: number,
+  box: { x: number; y: number; width: number; height: number },
+): { x: number; y: number } {
+  const fraction = (index + 1) / (count + 1)
+  if (side === 'top') return { x: box.x + box.width * fraction, y: box.y }
+  return {
+    x: side === 'left' ? box.x : box.x + box.width,
+    y: box.y + box.height * fraction,
+  }
 }
 
 /** Top of the first slot in a band — clear of the plate above it. */

@@ -1,6 +1,13 @@
 import { ViewportPortal } from '@xyflow/react'
 
-import { BAND_HEIGHT, PLATE_THICKNESS, WIRE_SPACING, WIRE_X0 } from './layout'
+import {
+  BAND_HEIGHT,
+  LANE_LABELS_Y,
+  PLATE_THICKNESS,
+  laneXAt,
+  sampleBox,
+  samplePort,
+} from './layout'
 import {
   LANE_COLOR,
   laneColumn,
@@ -12,7 +19,7 @@ import {
 import { STAGES, type Stage } from './types'
 
 export function laneX(lanes: Lane[], laneId: string): number {
-  return WIRE_X0 + laneColumn(lanes, laneId) * WIRE_SPACING
+  return laneXAt(laneColumn(lanes, laneId), lanes.length)
 }
 
 export function plateY(stage: Stage): number {
@@ -164,12 +171,67 @@ export function Wiring({
             }),
           )}
 
+          {/* the sample box — always present, below the coldest plate */}
+          {(() => {
+            const box = sampleBox(model.counts.drive, STAGES.length)
+            const sides: Array<['left' | 'right' | 'top', number, string]> = [
+              ['left', model.counts.ro_in, LANE_COLOR.ro_in],
+              ['right', model.counts.ro_out, LANE_COLOR.ro_out],
+              ['top', model.counts.drive, LANE_COLOR.drive],
+            ]
+            return (
+              <g>
+                <rect
+                  x={box.x}
+                  y={box.y}
+                  width={box.width}
+                  height={box.height}
+                  fill="white"
+                  stroke="#111418"
+                  strokeWidth={2.4}
+                  rx={3}
+                />
+                <text
+                  x={box.x + box.width / 2}
+                  y={box.y + box.height / 2}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontSize={14}
+                  fontWeight={700}
+                  fill="#111418"
+                >
+                  Sample box
+                </text>
+                {sides.map(([side, count, color]) =>
+                  Array.from({ length: count }, (_, index) => {
+                    const at = samplePort(side, index, count, box)
+                    return (
+                      <circle
+                        key={`${side}-${index}`}
+                        cx={at.x}
+                        cy={at.y}
+                        r={5.5}
+                        fill="white"
+                        stroke={color}
+                        strokeWidth={2}
+                        style={{ pointerEvents: 'auto', cursor: 'crosshair' }}
+                        onPointerDown={(event) =>
+                          onConnectorDown({ type: 'sample', side, index }, event)
+                        }
+                      />
+                    )
+                  }),
+                )}
+              </g>
+            )
+          })()}
+
           {/* lane headings */}
           {lanes.map((lane) => (
             <text
               key={`label-${lane.id}`}
               x={laneX(lanes, lane.id)}
-              y={-16}
+              y={LANE_LABELS_Y}
               textAnchor="middle"
               fontSize={12}
               fontWeight={600}

@@ -34,7 +34,6 @@ export const PALETTE: PaletteEntry[] = [
   { kind: 'mw_source', label: 'MW source', short: '∿', ports: ['out'], inLegend: true },
   { kind: 'dc_source', label: 'dc Source', short: '⎓', ports: ['out'], inLegend: true },
   { kind: 'spectrum_analyzer', label: 'Spectrum an.', short: 'SA', ports: ['in'], inLegend: true },
-  { kind: 'sample', label: 'Sample', short: 'DUT', ports: [], inLegend: false, defaultPortCount: 3 },
 ]
 
 export const PALETTE_BY_KIND = new Map(PALETTE.map((entry) => [entry.kind, entry]))
