@@ -42,6 +42,9 @@ export function Fridge({
           left: 0,
           pointerEvents: 'none',
           opacity: FRIDGE_OPACITY,
+          // Behind the nodes. ViewportPortal shares a stacking context with
+          // them, so without this the photograph paints over the components.
+          zIndex: -3,
         }}
       >
         {stages.map((stage, index) => {

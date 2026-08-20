@@ -145,3 +145,51 @@ export function emptyDiagram(): DiagramModel {
     junctions: [],
   }
 }
+
+/* ---- connector occupancy ------------------------------------------------ */
+
+function samePort(a: PortRef, b: PortRef): boolean {
+  if (a.type !== b.type) return false
+  if (a.type === 'plate' && b.type === 'plate') {
+    return a.laneId === b.laneId && a.stage === b.stage
+  }
+  if (a.type === 'component' && b.type === 'component') {
+    return a.componentId === b.componentId && a.port === b.port
+  }
+  return false
+}
+
+/**
+ * Whether a connector already has its one wire.
+ *
+ * A component port takes exactly one cable. A plate connector is a feedthrough
+ * — one wire arrives from above and one leaves below — so it is full only on
+ * the side being asked about, and a junction counts against it either way.
+ */
+export function portIsFull(
+  model: DiagramModel,
+  port: PortRef,
+  side?: 'above' | 'below',
+): boolean {
+  const junctionUsed = model.junctions.some(
+    (j) => samePort(j.from, port) || samePort(j.to, port),
+  )
+  if (junctionUsed) return true
+
+  if (port.type === 'component') {
+    return false
+  }
+
+  const index = STAGES.indexOf(port.stage)
+  const above = model.segments.some(
+    (s) => s.laneId === port.laneId && STAGES.indexOf(s.from) === index - 1,
+  )
+  const below = model.segments.some(
+    (s) => s.laneId === port.laneId && s.from === port.stage,
+  )
+  if (side === 'above') return above
+  if (side === 'below') return below
+  return above && below
+}
+
+export { samePort }

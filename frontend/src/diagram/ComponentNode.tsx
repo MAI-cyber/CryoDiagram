@@ -31,10 +31,11 @@ export function ComponentNode({ data, selected }: NodeProps<ComponentNodeType>) 
       style={{
         position: 'relative',
         lineHeight: 0,
-        filter: selected ? 'drop-shadow(0 0 0 2px #2f6fd0)' : undefined,
+        // Opaque, so the fridge behind never shows through a component.
+        background: 'white',
+        borderRadius: 3,
         outline: selected ? '2px solid #2f6fd0' : 'none',
         outlineOffset: 2,
-        borderRadius: 2,
       }}
     >
       <Glyph kind={data.kind} text={data.text} />

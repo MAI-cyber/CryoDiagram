@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Controls, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow } from '@xyflow/react'
+import { Controls, ReactFlow, ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
 import { ComponentNode, type ComponentNodeType } from './diagram/ComponentNode'
@@ -17,6 +17,8 @@ import {
   lanesFor,
   nextId,
   portCountFor,
+  portIsFull,
+  samePort,
   type DiagramModel,
   type LaneKind,
   type PortRef,
@@ -159,33 +161,37 @@ function Editor() {
       ) {
         const upper =
           STAGES.indexOf(from.stage) < STAGES.indexOf(target.stage) ? from.stage : target.stage
-        setModel((current) =>
-          current.segments.some((s) => s.laneId === from.laneId && s.from === upper)
-            ? current
-            : {
-                ...current,
-                segments: [
-                  ...current.segments,
-                  { id: nextId('s'), laneId: from.laneId, from: upper, material: 'copper' },
-                ],
-              },
-        )
+        setModel((current) => {
+          // One wire per connector side: the run already exists, or one of the
+          // two connectors has its wire on that side already.
+          const taken =
+            current.segments.some((s) => s.laneId === from.laneId && s.from === upper) ||
+            portIsFull(current, from, from.stage === upper ? 'below' : 'above') ||
+            portIsFull(current, target, target.stage === upper ? 'below' : 'above')
+          if (taken) return current
+          return {
+            ...current,
+            segments: [
+              ...current.segments,
+              { id: nextId('s'), laneId: from.laneId, from: upper, material: 'copper' },
+            ],
+          }
+        })
         return
       }
 
       // Anything else that is not the port it started on: a junction.
-      const same =
-        from.type === target.type &&
-        JSON.stringify(from) === JSON.stringify(target)
-      if (!same) {
-        setModel((current) => ({
+      if (samePort(from, target)) return
+      setModel((current) => {
+        if (portIsFull(current, from) || portIsFull(current, target)) return current
+        return {
           ...current,
           junctions: [
             ...current.junctions,
             { id: nextId('j'), from, to: target, material: 'copper' },
           ],
-        }))
-      }
+        }
+      })
     },
     [connectorAt, pending, screenToFlowPosition],
   )
@@ -352,7 +358,6 @@ function Editor() {
             portPosition={portPosition}
           />
           <Controls />
-          <MiniMap pannable zoomable />
         </ReactFlow>
       </div>
 

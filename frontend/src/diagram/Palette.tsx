@@ -21,7 +21,7 @@ export function Palette() {
       }}
     >
       <h1 style={{ fontSize: 15, margin: '0 0 2px', letterSpacing: '-0.01em' }}>CryoDiagram</h1>
-      <p style={{ fontSize: 11, opacity: 0.6, margin: '0 0 16px' }}>Drag onto a stage band.</p>
+      <p style={{ fontSize: 11, opacity: 0.6, margin: '0 0 16px' }}>Drag onto a wire.</p>
 
       <Group title="Legend" entries={legend} />
       <Group title="Not in the legend" entries={extra} />

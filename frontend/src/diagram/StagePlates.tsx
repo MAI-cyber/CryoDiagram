@@ -19,7 +19,7 @@ export function StagePlates({ stages, width }: { stages?: readonly Stage[]; widt
 
   return (
     <ViewportPortal>
-      <div style={{ position: 'absolute', top: 0, left: -GUTTER, pointerEvents: 'none' }}>
+      <div style={{ position: 'absolute', top: 0, left: -GUTTER, pointerEvents: 'none', zIndex: -2 }}>
         <svg width={GUTTER + width} height={height} style={{ display: 'block', overflow: 'visible' }}>
           <defs>
             {plates.map((plate) => (

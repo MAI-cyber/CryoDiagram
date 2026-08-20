@@ -53,7 +53,7 @@ export function Wiring({
 
   return (
     <ViewportPortal>
-      <div style={{ position: 'absolute', top: 0, left: 0, pointerEvents: 'none' }}>
+      <div style={{ position: 'absolute', top: 0, left: 0, pointerEvents: 'none', zIndex: -1 }}>
         <svg width={4000} height={STAGES.length * BAND_HEIGHT + 200} style={{ overflow: 'visible' }}>
           {/* laid wire */}
           {segments.map((segment) => {
