@@ -44,6 +44,7 @@ export function Wiring({
   const { lanes, segments } = model
 
   return (
+    <>
     <ViewportPortal>
       <div style={{ position: 'absolute', top: 0, left: 0, pointerEvents: 'none', zIndex: -1 }}>
         <svg width={4000} height={STAGES.length * BAND_HEIGHT + 200} style={{ overflow: 'visible' }}>
@@ -54,7 +55,9 @@ export function Wiring({
             const run = runFor(model, segment)
             if (!run) return null
 
-            const count = model.components.filter((c) => c.segmentId === segment.id).length
+            const count = model.components.filter(
+              (c) => c.on === 'segment' && c.segmentId === segment.id,
+            ).length
             const d = runPath(run, count)
             const color = LANE_COLOR[lane.kind]
             const isSelected = selected.includes(segment.id)
@@ -134,30 +137,6 @@ export function Wiring({
             )
           })()}
 
-          {/* plate connectors */}
-          {lanes.map((lane) =>
-            STAGES.map((stage) => {
-              const x = laneX(lanes, lane.id)
-              const y = plateY(stage)
-              return (
-                <g key={`${lane.id}:${stage}`}>
-                  <circle
-                    cx={x}
-                    cy={y}
-                    r={5.5}
-                    fill="white"
-                    stroke={LANE_COLOR[lane.kind]}
-                    strokeWidth={2}
-                    style={{ pointerEvents: 'auto', cursor: 'crosshair' }}
-                    onPointerDown={(event) =>
-                      onConnectorDown({ type: 'plate', laneId: lane.id, stage }, event)
-                    }
-                  />
-                </g>
-              )
-            }),
-          )}
-
           {/* the sample box — always present, below the coldest plate */}
           {(() => {
             const box = sampleBox(topPortCount(model), STAGES.length)
@@ -231,5 +210,35 @@ export function Wiring({
         </svg>
       </div>
     </ViewportPortal>
+
+    {/*
+      Connectors ride above the components. An attenuator bolts to the plate and
+      covers its connector, so a connector drawn underneath would be unreachable
+      exactly where wiring matters most.
+    */}
+    <ViewportPortal>
+      <div style={{ position: 'absolute', top: 0, left: 0, pointerEvents: 'none', zIndex: 6 }}>
+        <svg width={4000} height={STAGES.length * BAND_HEIGHT + 320} style={{ overflow: 'visible' }}>
+          {lanes.map((lane) =>
+            STAGES.map((stage) => (
+              <circle
+                key={`${lane.id}:${stage}`}
+                cx={laneX(lanes, lane.id)}
+                cy={plateY(stage)}
+                r={5.5}
+                fill="white"
+                stroke={LANE_COLOR[lane.kind]}
+                strokeWidth={2}
+                style={{ pointerEvents: 'auto', cursor: 'crosshair' }}
+                onPointerDown={(event) =>
+                  onConnectorDown({ type: 'plate', laneId: lane.id, stage }, event)
+                }
+              />
+            )),
+          )}
+        </svg>
+      </div>
+    </ViewportPortal>
+    </>
   )
 }

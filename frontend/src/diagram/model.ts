@@ -48,13 +48,51 @@ export interface Segment {
   material: CableMaterial
 }
 
-export interface Placed {
-  id: string
-  kind: ComponentKind
-  segmentId: string
-  /** Slot down the segment. Attenuators are pinned to 0, under the plate. */
-  order: number
-  text: string
+/**
+ * A component sits in one of two places, and the distinction is physical.
+ *
+ * Most hardware hangs on the wire between plates. An attenuator bolts to the
+ * plate itself — that is how it is heat-sunk, and it is why both reference
+ * drawings put attenuators on the stage boundary and never between them.
+ */
+export type Placed =
+  | {
+      id: string
+      kind: ComponentKind
+      text: string
+      on: 'segment'
+      segmentId: string
+      /** Slot down the run, always contiguous from 0. */
+      order: number
+    }
+  | {
+      id: string
+      kind: ComponentKind
+      text: string
+      on: 'plate'
+      laneId: string
+      stage: Stage
+    }
+
+/** Kinds that mount on a plate connector rather than on a run. */
+export const PLATE_MOUNTED: ComponentKind[] = ['attenuator']
+
+/**
+ * Close the gaps left by a deletion.
+ *
+ * Orders have to stay contiguous or the next component lands on top of an
+ * existing one — the free slot is counted, not searched for.
+ */
+export function compactOrders(components: Placed[]): Placed[] {
+  const next = new Map<string, number>()
+  return [...components]
+    .sort((a, b) => (a.on === 'segment' && b.on === 'segment' ? a.order - b.order : 0))
+    .map((component) => {
+      if (component.on !== 'segment') return component
+      const order = next.get(component.segmentId) ?? 0
+      next.set(component.segmentId, order + 1)
+      return { ...component, order }
+    })
 }
 
 /** A free connection between two ports that are not a plain lane segment. */

@@ -29,7 +29,9 @@ import {
 } from './diagram/layout'
 import {
   MULTIPORT,
+  PLATE_MOUNTED,
   areAdjacent,
+  compactOrders,
   emptyDiagram,
   lanesFor,
   nextId,
@@ -63,6 +65,9 @@ function Editor() {
 
   const componentPosition = useCallback(
     (component: Placed) => {
+      if (component.on === 'plate') {
+        return { x: laneX(model.lanes, component.laneId), y: plateY(component.stage) }
+      }
       const segment = model.segments.find((s) => s.id === component.segmentId)
       if (!segment) return null
       const run = runFor(model, segment)
@@ -268,40 +273,47 @@ function Editor() {
       if (!entry) return
 
       const point = screenToFlowPosition({ x: event.clientX, y: event.clientY })
-
-      // Find the segment under the cursor: right lane, right band.
-      const band = Math.floor(point.y / BAND_HEIGHT)
-      const stage = STAGES[Math.min(Math.max(band, 0), STAGES.length - 1)]
       const lane = model.lanes.find(
         (l) => Math.abs(point.x - laneX(model.lanes, l.id)) <= HIT_RADIUS + 12,
       )
       if (!lane) return
+      const text = entry.variants?.[0] ?? entry.short
+
+      // Attenuators bolt to a plate, so they land on the nearest connector.
+      if (PLATE_MOUNTED.includes(kind)) {
+        const stage = STAGES.find((s) => Math.abs(point.y - plateY(s)) <= BAND_HEIGHT / 2)
+        if (!stage) return
+        setModel((current) => {
+          const occupied = current.components.some(
+            (c) => c.on === 'plate' && c.laneId === lane.id && c.stage === stage,
+          )
+          if (occupied) return current
+          return {
+            ...current,
+            components: [
+              ...current.components,
+              { id: nextId('c'), kind, text, on: 'plate', laneId: lane.id, stage },
+            ],
+          }
+        })
+        return
+      }
+
+      const band = Math.floor(point.y / BAND_HEIGHT)
+      const stage = STAGES[Math.min(Math.max(band, 0), STAGES.length - 1)]
       const segment = model.segments.find((s) => s.laneId === lane.id && s.from === stage)
       if (!segment) return
 
       setModel((current) => {
-        const taken = current.components.filter((c) => c.segmentId === segment.id)
-        // Attenuators always sit directly beneath the plate; everything else
-        // takes the next free slot down.
-        const order = kind === 'attenuator' ? 0 : taken.length
-        const shifted =
-          kind === 'attenuator'
-            ? current.components.map((c) =>
-                c.segmentId === segment.id ? { ...c, order: c.order + 1 } : c,
-              )
-            : current.components
+        const taken = current.components.filter(
+          (c) => c.on === 'segment' && c.segmentId === segment.id,
+        ).length
         return {
           ...current,
-          components: [
-            ...shifted,
-            {
-              id: nextId('c'),
-              kind,
-              segmentId: segment.id,
-              order,
-              text: entry.variants?.[0] ?? entry.short,
-            },
-          ],
+          components: compactOrders([
+            ...current.components,
+            { id: nextId('c'), kind, text, on: 'segment', segmentId: segment.id, order: taken },
+          ]),
         }
       })
     },
@@ -333,7 +345,11 @@ function Editor() {
         counts,
         lanes,
         segments,
-        components: current.components.filter((c) => segmentIds.has(c.segmentId)),
+        components: compactOrders(
+          current.components.filter((c) =>
+            c.on === 'plate' ? live.has(c.laneId) : segmentIds.has(c.segmentId),
+          ),
+        ),
       }
     })
   }, [])
@@ -366,8 +382,12 @@ function Editor() {
       return {
         ...current,
         segments: current.segments.filter((s) => !gone.has(s.id)),
-        components: current.components.filter(
-          (c) => !gone.has(c.segmentId) && c.id !== selectedComponentId,
+        components: compactOrders(
+          current.components.filter(
+            (c) =>
+              c.id !== selectedComponentId &&
+              (c.on === 'plate' || !gone.has(c.segmentId)),
+          ),
         ),
       }
     })
