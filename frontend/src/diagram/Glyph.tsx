@@ -28,9 +28,11 @@ export function Glyph({ kind, text }: { kind: ComponentKind; text: string }) {
           <rect x={1} y={1} width={42} height={42} {...BOX} />
           <Squiggle x={7} />
           <Squiggle x={40} />
+          {/* Value over unit: "20 dB" on one line does not fit the box, and
+              the number is what anyone reads first. */}
           <text
             x={22}
-            y={22}
+            y={19}
             textAnchor="middle"
             dominantBaseline="central"
             fontSize={15}
@@ -38,6 +40,18 @@ export function Glyph({ kind, text }: { kind: ComponentKind; text: string }) {
             fill={INK}
           >
             {text}
+          </text>
+          <text
+            x={22}
+            y={32}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={8.5}
+            fontWeight={600}
+            fill={INK}
+            opacity={0.75}
+          >
+            dB
           </text>
         </svg>
       )

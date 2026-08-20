@@ -86,10 +86,20 @@ function Editor() {
       if (!component) return null
       const centre = componentPosition(component)
       if (!centre) return null
-      const total = portCountFor(component.kind)
-      const spread = component.kind === 'sample' ? 100 : 40
-      const offset = total === 1 ? 0 : (port.port / (total - 1) - 0.5) * spread
-      return { x: centre.x + offset, y: centre.y + 26 }
+      // Top, bottom, right, left — the same order the node renders its handles,
+      // so a three-port device reads as in/out plus a tap rather than three
+      // dots in a row underneath it.
+      const half = 24
+      switch (port.port) {
+        case 0:
+          return { x: centre.x, y: centre.y - half }
+        case 1:
+          return { x: centre.x, y: centre.y + half }
+        case 2:
+          return { x: centre.x + half, y: centre.y }
+        default:
+          return { x: centre.x - half, y: centre.y }
+      }
     },
     [componentPosition, model],
   )
@@ -428,6 +438,8 @@ function Editor() {
           zoomOnScroll={!locked}
           zoomOnPinch={!locked}
           zoomOnDoubleClick={false}
+          autoPanOnNodeFocus={false}
+          fitView={false}
           elementsSelectable
           minZoom={0.15}
           defaultViewport={{ x: 340, y: 90, zoom: 0.85 }}

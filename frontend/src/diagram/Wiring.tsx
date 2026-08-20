@@ -5,6 +5,8 @@ import { laneX, plateY, runFor, runPath, topPortCount } from './geometry'
 import {
   LANE_COLOR,
   LANE_LABEL,
+  MULTIPORT,
+  portCountFor,
   type DiagramModel,
   type PortRef,
   type Segment,
@@ -220,22 +222,65 @@ export function Wiring({
       <div style={{ position: 'absolute', top: 0, left: 0, pointerEvents: 'none', zIndex: 6 }}>
         <svg width={4000} height={STAGES.length * BAND_HEIGHT + 320} style={{ overflow: 'visible' }}>
           {lanes.map((lane) =>
-            STAGES.map((stage) => (
-              <circle
-                key={`${lane.id}:${stage}`}
-                cx={laneX(lanes, lane.id)}
-                cy={plateY(stage)}
-                r={5.5}
-                fill="white"
-                stroke={LANE_COLOR[lane.kind]}
-                strokeWidth={2}
-                style={{ pointerEvents: 'auto', cursor: 'crosshair' }}
-                onPointerDown={(event) =>
-                  onConnectorDown({ type: 'plate', laneId: lane.id, stage }, event)
-                }
-              />
-            )),
+            STAGES.map((stage) => {
+              const x = laneX(lanes, lane.id)
+              const y = plateY(stage)
+              const mounted = model.components.some(
+                (c) => c.on === 'plate' && c.laneId === lane.id && c.stage === stage,
+              )
+              const port: PortRef = { type: 'plate', laneId: lane.id, stage }
+
+              // A plate component covers the middle of its connector, so the
+              // grab points move to its edges — where the cable actually lands
+              // — instead of sitting on top of the value.
+              const ys = mounted ? [y - 24, y + 24] : [y]
+
+              return ys.map((cy, i) => (
+                <circle
+                  key={`${lane.id}:${stage}:${i}`}
+                  cx={x}
+                  cy={cy}
+                  r={5.5}
+                  fill="white"
+                  stroke={LANE_COLOR[lane.kind]}
+                  strokeWidth={2}
+                  style={{ pointerEvents: 'auto', cursor: 'crosshair' }}
+                  onPointerDown={(event) => onConnectorDown(port, event)}
+                />
+              ))
+            }),
           )}
+
+          {/*
+            Ports on multi-port components. Without these drawn there is nothing
+            to grab, which is why a coupler or a circulator could be placed but
+            never wired to anything.
+          */}
+          {model.components.map((component) => {
+            if (component.on !== 'segment' || !MULTIPORT.includes(component.kind)) return null
+            return Array.from({ length: portCountFor(component.kind) }, (_, index) => {
+              const at = portPosition({ type: 'component', componentId: component.id, port: index })
+              if (!at) return null
+              return (
+                <circle
+                  key={`${component.id}:${index}`}
+                  cx={at.x}
+                  cy={at.y}
+                  r={4.5}
+                  fill="white"
+                  stroke="#555f6b"
+                  strokeWidth={1.8}
+                  style={{ pointerEvents: 'auto', cursor: 'crosshair' }}
+                  onPointerDown={(event) =>
+                    onConnectorDown(
+                      { type: 'component', componentId: component.id, port: index },
+                      event,
+                    )
+                  }
+                />
+              )
+            })
+          })}
         </svg>
       </div>
     </ViewportPortal>
