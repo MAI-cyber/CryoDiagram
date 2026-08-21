@@ -225,21 +225,24 @@ export function portIsFull(
   const junctionUsed = model.junctions.some(
     (j) => samePort(j.from, port) || samePort(j.to, port),
   )
-  if (junctionUsed) return true
 
   // A component port and a sample port each take exactly one cable, so the
-  // junction check above is the whole rule for them.
+  // junction check is the whole rule for them.
   if (port.type === 'component' || port.type === 'sample') {
-    return false
+    return junctionUsed
   }
 
   const index = STAGES.indexOf(port.stage)
   const above = model.segments.some(
     (s) => s.laneId === port.laneId && STAGES.indexOf(s.from) === index - 1,
   )
-  const below = model.segments.some(
-    (s) => s.laneId === port.laneId && s.from === port.stage,
-  )
+  // A junction leaves a plate connector on its way out of the lane, so it
+  // occupies the downward side. Counting it against the whole connector meant
+  // one branch off a line — a pump into a coupler — blocked the run above it
+  // as well, and the line could no longer be wired at all.
+  const below =
+    model.segments.some((s) => s.laneId === port.laneId && s.from === port.stage) || junctionUsed
+
   if (side === 'above') return above
   if (side === 'below') return below
   return above && below

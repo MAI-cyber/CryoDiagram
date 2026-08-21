@@ -5,7 +5,7 @@ import '@xyflow/react/dist/style.css'
 import { ComponentNode, type ComponentNodeType } from './diagram/ComponentNode'
 import { ControlPanel } from './diagram/ControlPanel'
 import { Fridge } from './diagram/Fridge'
-import { Palette } from './diagram/Palette'
+import { Palette, type DragPayload } from './diagram/Palette'
 import { StagePlates } from './diagram/StagePlates'
 import { Wiring } from './diagram/Wiring'
 import {
@@ -37,7 +37,7 @@ import {
   type PortRef,
   type Placed,
 } from './diagram/model'
-import { STAGES, type CableMaterial, type ComponentKind, type Stage } from './diagram/types'
+import { STAGES, type CableMaterial, type Stage } from './diagram/types'
 
 const HIT_RADIUS = 26
 
@@ -290,9 +290,15 @@ function Editor() {
   const onDrop = useCallback(
     (event: React.DragEvent) => {
       event.preventDefault()
-      const kind = event.dataTransfer.getData('application/cryodiagram') as ComponentKind
-      const entry = PALETTE_BY_KIND.get(kind)
-      if (!entry) return
+      const raw = event.dataTransfer.getData('application/cryodiagram')
+      if (!raw) return
+      let payload: DragPayload
+      try {
+        payload = JSON.parse(raw) as DragPayload
+      } catch {
+        return
+      }
+      const { kind } = payload
 
       const point = screenToFlowPosition({ x: event.clientX, y: event.clientY })
 
@@ -307,7 +313,7 @@ function Editor() {
         null,
       )
       if (!lane || lane.d > Math.max(WIRE_SPACING / 2, 70)) return
-      const text = entry.variants?.[0] ?? entry.short
+      const text = payload.text || (PALETTE_BY_KIND.get(kind)?.short ?? '')
 
       // Attenuators bolt to a plate, so they land on the nearest connector.
       if (PLATE_MOUNTED.includes(kind)) {
