@@ -138,14 +138,6 @@ export function laneColumn(lanes: Lane[], laneId: string): number {
   return lanes.findIndex((lane) => lane.id === laneId)
 }
 
-/** Drive and flux lines of the same kind sit closer to each other than to anything else. */
-export const TIGHT_KINDS: LaneKind[] = ['drive', 'flux']
-
-/** The stage below a given one, or null at the bottom of the fridge. */
-export function stageBelow(stage: Stage): Stage | null {
-  const index = STAGES.indexOf(stage)
-  return index >= 0 && index < STAGES.length - 1 ? STAGES[index + 1] : null
-}
 
 export function areAdjacent(a: Stage, b: Stage): boolean {
   return Math.abs(STAGES.indexOf(a) - STAGES.indexOf(b)) === 1

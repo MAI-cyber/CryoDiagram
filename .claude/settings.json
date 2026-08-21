@@ -7,8 +7,7 @@
       "Bash(git log *)",
       "Bash(git diff *)",
       "Bash(npm run *)",
-      "Bash(npm install *)",
-      "Bash(/Users/mabdullahijaz/CryoDiagram/.venv/bin/python tools/shot_vscode.py *)"
+      "Bash(npm install *)"
     ],
     "deny": [
       "Read(//Users/mabdullahijaz/.ssh/**)",

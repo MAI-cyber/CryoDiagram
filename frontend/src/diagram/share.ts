@@ -92,7 +92,3 @@ export async function diagramFromUrl(): Promise<DiagramModel | null> {
     return null
   }
 }
-
-export function today(): string {
-  return new Date().toISOString().slice(0, 10)
-}

@@ -8,7 +8,7 @@
 
 import type { ComponentKind } from './types'
 
-export interface PaletteEntry {
+interface PaletteEntry {
   kind: ComponentKind
   label: string
   short: string
@@ -18,7 +18,7 @@ export interface PaletteEntry {
   defaultPortCount?: number
 }
 
-export const PALETTE: PaletteEntry[] = [
+const PALETTE: PaletteEntry[] = [
   { kind: 'attenuator', label: 'Attenuator', short: '20', ports: ['in', 'out'], variants: ['20', '10', '6', '3'], inLegend: true },
   { kind: 'filter', label: 'Filter', short: 'LP', ports: ['in', 'out'], variants: ['HP', 'LP'], inLegend: true },
   { kind: 'kl_filter', label: 'K&L low-pass', short: 'KL', ports: ['in', 'out'], inLegend: false },

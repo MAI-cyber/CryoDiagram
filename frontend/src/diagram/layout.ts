@@ -1,24 +1,31 @@
 /**
- * Stage geometry in flow coordinates.
+ * Fixed dimensions and the drawing constants derived from the reference images.
  *
- * Each stage is a flange: a plate at the top of its band, with the band below
- * it as the space components mount in. That matches both the reference render
- * and the drawings — hardware hangs beneath a plate, never above it.
- *
- * Both drawings put attenuators on stage boundaries rather than anywhere
- * within a band, so a dropped component resolves to a stage rather than to a
- * raw y. `stageAt` is that resolution, and it is the only place the band
- * arithmetic lives.
+ * Anything that depends on the diagram's contents — plate positions, lane
+ * positions, the sample box — is computed in geometry.ts instead. This file
+ * holds only what never changes.
  */
 
 import { STAGES, type Stage } from './types'
 
+/** Minimum band height. A band grows past this to fit its contents. */
 export const BAND_HEIGHT = 160
-/** Plates span the wiring and a margin, not the whole viewport. */
-export const CANVAS_WIDTH = 700  // recomputed from lane count at render time
 export const PLATE_THICKNESS = 9
-/** Width of the label gutter left of the plates, in flow coordinates. */
+/** Room to the left of the plates for their labels. */
 export const GUTTER = 250
+export const LANE_LABELS_Y = -18
+
+export const WIRE_SPACING = 130
+/** Drive and flux lines of the same kind crowd closer than this. */
+export const TIGHT_SPACING = 62
+export const SLOT_PITCH = 62
+
+export const CENTER_X = 360
+export const FRIDGE_WIDTH = 400
+export const PLATE_MARGIN = 70
+
+export const SAMPLE_GAP = 150
+export const SAMPLE_HEIGHT = 74
 
 /**
  * Plate finish, following the reference: steel at the warm end, brass from 4K
@@ -51,11 +58,11 @@ export interface Plate {
   label: string
   temperature: string
   finish: typeof STEEL
-  /** y of the plate itself — the top of the band. */
   y: number
   height: number
 }
 
+/** Plate descriptions. Positions are filled in from the computed layout. */
 export function platesFor(stages: readonly Stage[] = STAGES): Plate[] {
   return stages.map((stage, index) => ({
     stage,
@@ -66,49 +73,6 @@ export function platesFor(stages: readonly Stage[] = STAGES): Plate[] {
     height: BAND_HEIGHT,
   }))
 }
-
-/** Which stage a point in flow coordinates falls in. Clamped at both ends. */
-export function stageAt(y: number, stages: readonly Stage[] = STAGES): Stage {
-  const index = Math.floor(y / BAND_HEIGHT)
-  const clamped = Math.min(Math.max(index, 0), stages.length - 1)
-  return stages[clamped]
-}
-
-/** The y a component snaps to when dropped in a stage: below its plate. */
-export function snapY(stage: Stage, stages: readonly Stage[] = STAGES): number {
-  const index = stages.indexOf(stage)
-  return index * BAND_HEIGHT + BAND_HEIGHT / 2
-}
-
-/* ---- wires -------------------------------------------------------------- */
-
-export const WIRE_X0 = 90
-export const WIRE_SPACING = 130
-/** How close a drop has to land to a wire to count as landing on it. */
-export const WIRE_SNAP_RADIUS = 85
-/** Vertical pitch of stacked components sharing one (wire, stage) slot. */
-export const SLOT_PITCH = 62
-
-export function wireX(column: number): number {
-  return WIRE_X0 + column * WIRE_SPACING
-}
-
-/**
- * Lanes are laid out from a fixed centre with fixed spacing.
- *
- * Adding a line widens the plates outward; it does not squeeze the existing
- * connectors together, and it does not resize the fridge behind them. The
- * photograph is a fixed object — a diagram with eight lines is not a picture
- * of a bigger fridge.
- */
-/** Lane headings sit above the warmest plate. */
-export const LANE_LABELS_Y = -18
-
-export const CENTER_X = 360
-export const FRIDGE_WIDTH = 400
-export const PLATE_MARGIN = 70
-
-export const TIGHT_SPACING = 62
 
 /**
  * Absolute x for every lane, centred as a group.
@@ -132,54 +96,6 @@ export function laneXs(kinds: readonly string[]): number[] {
   return offsets.map((offset) => CENTER_X + offset - span / 2)
 }
 
-export function laneXAt(index: number, count: number): number {
-  return CENTER_X + (index - (count - 1) / 2) * WIRE_SPACING
-}
-
-export function plateSpan(xs: number[]): { x0: number; width: number } {
-  const reach = xs.length > 0 ? Math.max(...xs.map((x) => Math.abs(x - CENTER_X))) : 0
-  const half = Math.max(FRIDGE_WIDTH / 2, reach + PLATE_MARGIN)
-  return { x0: CENTER_X - half, width: half * 2 }
-}
-
-/* ---- folding a crowded run ---------------------------------------------- */
-
-/**
- * How many components fit down one band before the wire has to fold.
- *
- * A run that overflowed would push components into the next stage, which would
- * be drawing hardware bolted to the wrong plate. Folding keeps them in the band
- * they belong to and lengthens the wire instead.
- */
-/** Floor on spacing, so a crowded run stays legible rather than collapsing. */
-export const MIN_SLOT_PITCH = 34
-
-export function slotsPerRun(height: number): number {
-  return Math.max(1, Math.floor((height - PLATE_THICKNESS - 34) / SLOT_PITCH))
-}
-
-/** Column and row for a component, snaking down then back up the next column. */
-export function slotCell(order: number, per: number): { col: number; row: number } {
-  const col = Math.floor(order / per)
-  const raw = order % per
-  return { col, row: col % 2 === 1 ? per - 1 - raw : raw }
-}
-
-/* ---- the sample box ----------------------------------------------------- */
-
-export const SAMPLE_GAP = 150
-export const SAMPLE_HEIGHT = 74
-
-export function sampleBox(topCount: number, stageCount: number) {
-  const width = Math.max(240, topCount * 46 + 80)
-  return {
-    x: CENTER_X - width / 2,
-    y: stageCount * BAND_HEIGHT + SAMPLE_GAP,
-    width,
-    height: SAMPLE_HEIGHT,
-  }
-}
-
 /** Ports on the sample: RO in down the left, RO out down the right, drive on top. */
 export function samplePort(
   side: 'left' | 'right' | 'top',
@@ -195,26 +111,6 @@ export function samplePort(
   }
 }
 
-/** Top of the first slot in a band — clear of the plate above it. */
-export function slotY(stage: Stage, order: number, stages: readonly Stage[] = STAGES): number {
-  const index = stages.indexOf(stage)
-  return index * BAND_HEIGHT + PLATE_THICKNESS + 28 + order * SLOT_PITCH
-}
-
-/** Nearest wire column to an x, or null if the drop missed every wire. */
-export function columnAt(x: number, columns: readonly number[]): number | null {
-  let best: number | null = null
-  let bestDistance = WIRE_SNAP_RADIUS
-  for (const column of columns) {
-    const distance = Math.abs(x - wireX(column))
-    if (distance <= bestDistance) {
-      bestDistance = distance
-      best = column
-    }
-  }
-  return best
-}
-
 /* ---- background photograph ---------------------------------------------- */
 
 /**
@@ -227,7 +123,7 @@ export function columnAt(x: number, columns: readonly number[]): number | null {
  *
  * Tune these if the backdrop slides relative to the plates.
  */
-export const FRIDGE_SOURCE_Y: Record<Stage, number> = {
+const FRIDGE_SOURCE_Y: Record<Stage, number> = {
   RT: 86,
   '50K': 180,
   '4K': 348,
@@ -238,7 +134,7 @@ export const FRIDGE_SOURCE_Y: Record<Stage, number> = {
 
 export const FRIDGE_SOURCE_WIDTH = 789
 export const FRIDGE_SOURCE_HEIGHT = 736
-/** Downsample width before scaling back up — this is what pixelates it. */
+
 /**
  * Horizontal crop of the source, in image pixels.
  *

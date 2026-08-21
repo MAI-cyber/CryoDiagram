@@ -1,74 +1,96 @@
 # CryoDiagram
 
 An editor for cryogenic wiring diagrams — the signal chain through a dilution
-fridge, stage by stage, drawn by dragging components onto temperature bands
-instead of by hand on a whiteboard.
+fridge, drawn by laying wire between plates instead of by hand on a whiteboard.
 
-**Status: scaffold.** The repo, the toolchains, and the component spec exist.
-The editor does not yet.
+Lines come from counts you set. Every line crosses every plate, and each
+crossing is a connector; a wire exists only where you dragged one. Components
+drop onto the wire, attenuators bolt to the plates they are heat-sunk through,
+and the whole diagram copies to the clipboard as a picture that links back to
+itself.
+
+## Running it
+
+The editor is entirely client-side. Node 20 or newer:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Then open the URL it prints (5173 unless something already has that port).
+
+## Using it
+
+**Lines.** Set counts for RO in, Pump, Drive, Flux and RO out in the right-hand
+panel. Each line appears with a connector on every plate.
+
+**Wire.** Drag a connector to the plate above or below. A plate connector is a
+feedthrough — one wire in from above, one out below. The coldest plate wires
+down to the sample box.
+
+**Components.** Drag from the palette onto a wire. Attenuators land on a plate
+connector instead, because that is where they are heat-sunk; pick the value
+before you drop it, or type an arbitrary one.
+
+**Junctions.** Components with more than two ports — couplers, circulators,
+hybrids, mixers, bias tees — carry their own connectors. Drag one to a plate or
+to another component's port. The third port faces the pump line, since that is
+usually what feeds it.
+
+**Wire type.** Click a wire, shift-click for more, then set the selection to
+copper or superconducting. `SC` draws as a doubled line.
+
+**Copy.** Copies a PNG plus an HTML link version. Pasted into anything that
+takes rich text, the picture is clickable and opens the editor with the diagram
+loaded — the whole model travels, gzipped, in the URL fragment.
+
+The canvas opens locked so a stray scroll cannot move it mid-drag. The padlock
+in the bottom-left controls releases it.
 
 ## Layout
 
 ```
-backend/          FastAPI service (Python 3.12.13, .venv)
-  cryodiagram/
-    api/app.py    app factory — /health only so far
-    models/       diagram schemas (empty)
-    library/      component catalog (empty)
-  tests/
-frontend/         Vite + React 19 + TypeScript
-  src/App.tsx     React Flow canvas — pans and zooms, draws nothing yet
+frontend/            Vite + React + TypeScript. The editor.
+  src/diagram/
+    model.ts         Lanes, segments, components, junctions
+    layout.ts        Fixed dimensions and drawing constants
+    geometry.ts      Everything positional, computed from the model
+    Glyph.tsx        Component symbols
+    exportImage.tsx  SVG export, rasterising, clipboard
+    share.ts         Diagram <-> URL
+backend/             FastAPI. Serves the component vocabulary; not needed to draw.
 docs/
-  component-library.md   the palette, read off the reference images
+  component-library.md   The palette, and what the reference images say
+  reference/             The source images the spec was written from
 ```
 
-## Setup
+`geometry.ts` is worth reading first. Bands are not a fixed height — each grows
+to fit the busiest run that starts at its plate — and everything that draws
+reads the same computed layout, so the wire, the components, the plates and the
+photograph cannot disagree about where a stage begins.
 
-The venv is committed-adjacent, not committed. To rebuild it:
+## Backend
+
+Optional. It serves the palette vocabulary and is not involved in drawing.
 
 ```bash
 /opt/homebrew/opt/python@3.12/bin/python3.12 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
-```
-
-Frontend:
-
-```bash
-cd frontend && npm install
-```
-
-## Running
-
-Two processes. Backend:
-
-```bash
 .venv/bin/uvicorn cryodiagram.api.app:app --reload --port 8000
-```
-
-Frontend (proxies `/api` and `/health` to the backend):
-
-```bash
-cd frontend && npm run dev
 ```
 
 ## Checks
 
 ```bash
-.venv/bin/pytest                       # backend tests
-.venv/bin/ruff check .                 # lint + import order
-.venv/bin/black --check backend        # format
-.venv/bin/mypy backend/cryodiagram     # types
-cd frontend && npm run build           # tsc + vite
-cd frontend && npm run lint            # oxlint
+cd frontend && npm run build && npm run lint
+.venv/bin/pytest && .venv/bin/ruff check . && .venv/bin/mypy backend/cryodiagram
 ```
 
-## Where this is going
+## Where it came from
 
-Drag components from a palette onto a diagram, wire them together, delete them,
-save and reload. The reference points are the published figure (attenuator
-chains from 4K down to MXC, HEMT at 4K, TWPA and circulator at MXC) and the
-whiteboard drawing of the *Marie* and *Emmy* fridges — six stages, coloured
-lines per role, `SC` annotations on the superconducting runs.
-
-`docs/component-library.md` has the full palette, including the five items on
-the whiteboard that aren't in the published legend and need naming first.
+`docs/reference/` holds the three images the component set was read off: a
+published legend, a published wiring figure, and a whiteboard photograph of two
+fridges. `docs/component-library.md` records what each one settled, including
+the glyphs the legend never documented and the one it draws twice.

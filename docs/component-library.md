@@ -27,10 +27,11 @@ draw all six. The editor should let a diagram declare which stages it shows.
 
 | Component | Variants | Glyph | Ports |
 | --- | --- | --- | --- |
-| Attenuator | 20, 10, 6, 3 dB | zigzag in a box, value inside | in, out |
+| Attenuator | 30, 20, 10, 6, 3 dB, or any value | squiggle down both edges, value inside | mounts on a plate |
 | Filter | HP, LP | box with a slope mark | in, out |
 | MW source | — | circle with a sine | out |
-| Amplifier | HEMT, TWPA | triangle, label inside | in, out (+ pump for TWPA) |
+| HEMT | — | triangle marked `H` | in, out, plus a bias line to RT |
+| TWPA | — | triangle with a travelling wave | in, out |
 | IQ mixer | — | circle with a cross | LO, I, Q, RF |
 | Circulator | — | circle with a rotation arrow | in, out, terminated |
 | Isolator | — | box with an up arrow | in, out |
