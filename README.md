@@ -49,6 +49,19 @@ loaded — the whole model travels, gzipped, in the URL fragment.
 The canvas opens locked so a stray scroll cannot move it mid-drag. The padlock
 in the bottom-left controls releases it.
 
+## Publishing it
+
+Pushing to `main` builds the editor and deploys it to GitHub Pages. Turn it on
+once, in **Settings -> Pages -> Source: GitHub Actions** — without that the
+workflow runs and only the deploy step fails, which reads like a broken build
+rather than a setting nobody enabled.
+
+The build uses a relative base, so it works at any path and survives the repo
+being renamed. That matters more than it sounds: a copied diagram links back to
+wherever the editor is served from, so once it is deployed, every link works on
+any machine. Run it locally and those links point at your localhost, which is
+useful to nobody else.
+
 ## Layout
 
 ```
