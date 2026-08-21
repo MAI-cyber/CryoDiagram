@@ -6,6 +6,8 @@ import { ComponentNode, type ComponentNodeType } from './diagram/ComponentNode'
 import { ControlPanel } from './diagram/ControlPanel'
 import { Fridge } from './diagram/Fridge'
 import { Palette, type DragPayload } from './diagram/Palette'
+import { copyDiagram } from './diagram/exportImage'
+import { diagramFromUrl } from './diagram/share'
 import { StagePlates } from './diagram/StagePlates'
 import { Wiring } from './diagram/Wiring'
 import {
@@ -42,7 +44,12 @@ import { STAGES, type CableMaterial, type Stage } from './diagram/types'
 const HIT_RADIUS = 26
 
 function Editor() {
-  const [model, setModel] = useState<DiagramModel>(emptyDiagram)
+  // A link carrying a diagram wins over a blank one, so a pasted image opens
+  // the thing it was a picture of.
+  const [model, setModel] = useState<DiagramModel>(() => diagramFromUrl() ?? emptyDiagram())
+  const [copyState, setCopyState] = useState<'idle' | 'working' | 'html' | 'image' | 'failed'>(
+    'idle',
+  )
   const [selectedSegments, setSelectedSegments] = useState<string[]>([])
   const [selectedComponentId, setSelectedComponentId] = useState<string | null>(null)
   const [pending, setPending] = useState<{ from: PortRef; x: number; y: number } | null>(null)
@@ -439,6 +446,21 @@ function Editor() {
     setSelectedComponentId(null)
   }, [selectedComponentId, selectedSegments])
 
+  const setDate = useCallback(
+    (date: string) => setModel((current) => ({ ...current, date })),
+    [],
+  )
+
+  const copy = useCallback(async () => {
+    setCopyState('working')
+    try {
+      setCopyState(await copyDiagram(model))
+    } catch {
+      setCopyState('failed')
+    }
+    window.setTimeout(() => setCopyState('idle'), 2600)
+  }, [model])
+
   const selectedComponent =
     model.components.find((c) => c.id === selectedComponentId) ?? null
 
@@ -507,6 +529,9 @@ function Editor() {
         onMaterial={setMaterial}
         onAttenuatorValue={setAttenuatorValue}
         onDeleteSelection={deleteSelection}
+        onDate={setDate}
+        onCopy={copy}
+        copyState={copyState}
       />
     </>
   )

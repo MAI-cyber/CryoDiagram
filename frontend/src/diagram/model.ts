@@ -111,6 +111,8 @@ export type PortRef =
 
 export interface DiagramModel {
   name: string
+  /** The day this schematic records, stamped on the copied image. */
+  date: string
   counts: Record<LaneKind, number>
   lanes: Lane[]
   segments: Segment[]
@@ -186,6 +188,7 @@ export function emptyDiagram(): DiagramModel {
   const counts: Record<LaneKind, number> = { ro_in: 1, pump: 0, drive: 0, flux: 0, ro_out: 1 }
   return {
     name: 'Untitled',
+    date: new Date().toISOString().slice(0, 10),
     counts,
     lanes: lanesFor(counts),
     segments: [],

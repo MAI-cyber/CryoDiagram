@@ -148,6 +148,18 @@ export function Wiring({
             )
           })()}
 
+          {/* the day this schematic records */}
+          <text
+            x={layout.plateX0 + layout.plateWidth}
+            y={LANE_LABELS_Y - 22}
+            textAnchor="end"
+            fontSize={13}
+            fontWeight={600}
+            fill="#555f6b"
+          >
+            {model.date}
+          </text>
+
           {/* the sample box — always present, below the coldest plate */}
           {(() => {
             const box = layout.box

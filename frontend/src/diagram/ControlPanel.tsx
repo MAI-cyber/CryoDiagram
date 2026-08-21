@@ -10,6 +10,9 @@ import { ATTENUATOR_VALUES, type CableMaterial } from './types'
 
 export interface ControlPanelProps {
   model: DiagramModel
+  onDate: (date: string) => void
+  onCopy: () => void
+  copyState: 'idle' | 'working' | 'html' | 'image' | 'failed'
   selectedSegments: string[]
   selectedComponent: Placed | null
   onCount: (kind: LaneKind, value: number) => void
@@ -29,6 +32,9 @@ const PANEL: React.CSSProperties = {
 
 export function ControlPanel({
   model,
+  onDate,
+  onCopy,
+  copyState,
   selectedSegments,
   selectedComponent,
   onCount,
@@ -40,6 +46,42 @@ export function ControlPanel({
 
   return (
     <aside style={PANEL}>
+      <Heading>Diagram</Heading>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 9 }}>
+        <span style={{ fontSize: 12 }}>Date</span>
+        <input
+          type="date"
+          value={model.date}
+          onChange={(event) => onDate(event.target.value)}
+          style={{
+            font: 'inherit',
+            fontSize: 12,
+            padding: '3px 6px',
+            border: '1px solid rgba(17,20,24,0.18)',
+            borderRadius: 5,
+          }}
+        />
+      </div>
+      <button
+        style={{ ...button, width: '100%', padding: '7px 9px' }}
+        onClick={onCopy}
+        disabled={copyState === 'working'}
+      >
+        {copyState === 'working'
+          ? 'Copying…'
+          : copyState === 'html'
+            ? 'Copied — paste anywhere'
+            : copyState === 'image'
+              ? 'Copied as image only'
+              : copyState === 'failed'
+                ? 'Copy failed'
+                : 'Copy schematic'}
+      </button>
+      <p style={hint}>
+        Pastes as a picture of the fridge. Where the destination takes rich text
+        the picture is a link back to this editor, with the diagram in it.
+      </p>
+
       <Heading>Lines</Heading>
       {LANE_ORDER.map((kind) => (
         <Counter
