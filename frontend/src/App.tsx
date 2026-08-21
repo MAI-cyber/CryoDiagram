@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Controls, ReactFlow, ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
@@ -11,13 +11,12 @@ import { diagramFromUrl } from './diagram/share'
 import { StagePlates } from './diagram/StagePlates'
 import { Wiring } from './diagram/Wiring'
 import {
+  componentXY,
   computeLayout,
   laneX as laneXOf,
+  portXY,
   plateY as plateYOf,
-  runFor,
   sampleTarget,
-  samplePortXY,
-  slotXY,
   stageAtY,
   topPortCount,
 } from './diagram/geometry'
@@ -44,12 +43,23 @@ import { STAGES, type CableMaterial, type Stage } from './diagram/types'
 const HIT_RADIUS = 26
 
 function Editor() {
-  // A link carrying a diagram wins over a blank one, so a pasted image opens
-  // the thing it was a picture of.
-  const [model, setModel] = useState<DiagramModel>(() => diagramFromUrl() ?? emptyDiagram())
+  const [model, setModel] = useState<DiagramModel>(emptyDiagram)
   const [copyState, setCopyState] = useState<'idle' | 'working' | 'html' | 'image' | 'failed'>(
     'idle',
   )
+
+  // A link carrying a diagram wins over the blank one, so a pasted image opens
+  // the thing it was a picture of. Decoding is async because the payload is
+  // gzipped, so it lands just after first paint rather than before it.
+  useEffect(() => {
+    let live = true
+    diagramFromUrl().then((loaded) => {
+      if (live && loaded) setModel(loaded)
+    })
+    return () => {
+      live = false
+    }
+  }, [])
   const [selectedSegments, setSelectedSegments] = useState<string[]>([])
   const [selectedComponentId, setSelectedComponentId] = useState<string | null>(null)
   const [pending, setPending] = useState<{ from: PortRef; x: number; y: number } | null>(null)
@@ -71,48 +81,13 @@ function Editor() {
   /* ---- geometry ------------------------------------------------------- */
 
   const componentPosition = useCallback(
-    (component: Placed) => {
-      if (component.on === 'plate') {
-        return { x: laneX(component.laneId), y: plateY(component.stage) }
-      }
-      const segment = model.segments.find((s) => s.id === component.segmentId)
-      if (!segment) return null
-      const run = runFor(layout, model, segment)
-      if (!run) return null
-      return slotXY(run, component.order)
-    },
-    [laneX, layout, model, plateY],
+    (component: Placed) => componentXY(layout, model, component),
+    [layout, model],
   )
 
   const portPosition = useCallback(
-    (port: PortRef) => {
-      if (port.type === 'plate') {
-        return { x: laneX(port.laneId), y: plateY(port.stage) }
-      }
-      if (port.type === 'sample') return samplePortXY(layout, model, port)
-      const component = model.components.find((c) => c.id === port.componentId)
-      if (!component) return null
-      const centre = componentPosition(component)
-      if (!centre) return null
-      // In on top, out on the bottom, and the extra port turned toward the
-      // pump line — the tap on a coupler or circulator is what the pump feeds,
-      // so pointing it away would cross every diagram that uses one.
-      const half = 24
-      const pumpLane = model.lanes.find((l) => l.kind === 'pump')
-      const pumpX = pumpLane ? laneX(pumpLane.id) : centre.x + 1
-      const towardPump = pumpX >= centre.x ? 1 : -1
-      switch (port.port) {
-        case 0:
-          return { x: centre.x, y: centre.y - half }
-        case 1:
-          return { x: centre.x, y: centre.y + half }
-        case 2:
-          return { x: centre.x + half * towardPump, y: centre.y }
-        default:
-          return { x: centre.x - half * towardPump, y: centre.y }
-      }
-    },
-    [componentPosition, laneX, layout, model, plateY],
+    (port: PortRef) => portXY(layout, model, port),
+    [layout, model],
   )
 
   const nodes = useMemo<ComponentNodeType[]>(() => {

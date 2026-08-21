@@ -213,3 +213,55 @@ export function runPath(run: Run): string {
 function toPath(points: Array<[number, number]>): string {
   return points.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x} ${y}`).join(' ')
 }
+
+/* ---- port positions ------------------------------------------------------ */
+
+/** Centre of a placed component, wherever it is mounted. */
+export function componentXY(
+  layout: Layout,
+  model: DiagramModel,
+  component: DiagramModel['components'][number],
+): { x: number; y: number } | null {
+  if (component.on === 'plate') {
+    return { x: laneX(layout, model, component.laneId), y: plateY(layout, component.stage) }
+  }
+  const segment = model.segments.find((s) => s.id === component.segmentId)
+  if (!segment) return null
+  const run = runFor(layout, model, segment)
+  return run ? slotXY(run, component.order) : null
+}
+
+/**
+ * Where a port sits. Shared by the editor and the exporter, so a wire drawn on
+ * screen and the same wire in a copied image cannot land in different places.
+ */
+export function portXY(
+  layout: Layout,
+  model: DiagramModel,
+  port: PortRef,
+): { x: number; y: number } | null {
+  if (port.type === 'plate') {
+    return { x: laneX(layout, model, port.laneId), y: plateY(layout, port.stage) }
+  }
+  if (port.type === 'sample') return samplePortXY(layout, model, port)
+
+  const component = model.components.find((c) => c.id === port.componentId)
+  if (!component) return null
+  const centre = componentXY(layout, model, component)
+  if (!centre) return null
+
+  const half = 24
+  const pumpLane = model.lanes.find((l) => l.kind === 'pump')
+  const pumpX = pumpLane ? laneX(layout, model, pumpLane.id) : centre.x + 1
+  const towardPump = pumpX >= centre.x ? 1 : -1
+  switch (port.port) {
+    case 0:
+      return { x: centre.x, y: centre.y - half }
+    case 1:
+      return { x: centre.x, y: centre.y + half }
+    case 2:
+      return { x: centre.x + half * towardPump, y: centre.y }
+    default:
+      return { x: centre.x - half * towardPump, y: centre.y }
+  }
+}

@@ -6,7 +6,38 @@
  * editor with the diagram already loaded and nothing has to be stored anywhere.
  */
 
-import type { DiagramModel } from './model'
+import { lanesFor, type DiagramModel } from './model'
+
+/**
+ * Lanes are dropped before encoding — they follow from the counts, so shipping
+ * them is shipping the same fact twice. With gzip on top, a full diagram fits
+ * in a link short enough to paste.
+ */
+type Payload = Omit<DiagramModel, 'lanes'>
+
+async function gzip(text: string): Promise<Uint8Array> {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))
+  return new Uint8Array(await new Response(stream).arrayBuffer())
+}
+
+async function gunzip(bytes: Uint8Array): Promise<string> {
+  const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))
+  return new Response(stream).text()
+}
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = ''
+  bytes.forEach((byte) => {
+    binary += String.fromCharCode(byte)
+  })
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function base64UrlToBytes(encoded: string): Uint8Array {
+  const padded = encoded.replace(/-/g, '+').replace(/_/g, '/')
+  const binary = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4))
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0))
+}
 
 function toBase64Url(text: string): string {
   const bytes = new TextEncoder().encode(text)
@@ -24,13 +55,20 @@ function fromBase64Url(encoded: string): string {
   return new TextDecoder().decode(bytes)
 }
 
-export function encodeDiagram(model: DiagramModel): string {
-  return toBase64Url(JSON.stringify(model))
+export async function encodeDiagram(model: DiagramModel): Promise<string> {
+  const { lanes: _lanes, ...payload } = model
+  const json = JSON.stringify(payload satisfies Payload)
+  try {
+    return `z=${bytesToBase64Url(await gzip(json))}`
+  } catch {
+    // No CompressionStream: a longer link beats no link.
+    return `d=${toBase64Url(json)}`
+  }
 }
 
-export function shareUrl(model: DiagramModel): string {
+export async function shareUrl(model: DiagramModel): Promise<string> {
   const { origin, pathname } = window.location
-  return `${origin}${pathname}#d=${encodeDiagram(model)}`
+  return `${origin}${pathname}#${await encodeDiagram(model)}`
 }
 
 /**
@@ -39,14 +77,17 @@ export function shareUrl(model: DiagramModel): string {
  * Anything can be pasted into a fragment, so a bad payload returns null rather
  * than throwing — a broken link should open an empty editor, not a blank page.
  */
-export function diagramFromUrl(): DiagramModel | null {
-  const hash = window.location.hash
-  const match = /^#d=(.+)$/.exec(hash)
+export async function diagramFromUrl(): Promise<DiagramModel | null> {
+  const match = /^#(z|d)=(.+)$/.exec(window.location.hash)
   if (!match) return null
   try {
-    const model = JSON.parse(fromBase64Url(match[1])) as DiagramModel
-    if (!Array.isArray(model.lanes) || !Array.isArray(model.segments)) return null
-    return model
+    const [, kind, encoded] = match
+    const json =
+      kind === 'z' ? await gunzip(base64UrlToBytes(encoded)) : fromBase64Url(encoded)
+    const payload = JSON.parse(json) as Payload
+    if (!payload.counts || !Array.isArray(payload.segments)) return null
+    // Lanes are rebuilt rather than trusted, so the ids always match the counts.
+    return { ...payload, lanes: lanesFor(payload.counts) }
   } catch {
     return null
   }

@@ -9,9 +9,11 @@
 import fridgeUrl from '../assets/fridge.png'
 import { Glyph } from './Glyph'
 import {
+  componentXY,
   computeLayout,
   laneX,
   plateY,
+  portXY,
   runFor,
   runPath,
   slotXY,
@@ -30,7 +32,7 @@ import {
   platesFor,
   samplePort,
 } from './layout'
-import { LANE_COLOR, LANE_LABEL, type DiagramModel } from './model'
+import { BIASED, LANE_COLOR, LANE_LABEL, type DiagramModel } from './model'
 import { shareUrl } from './share'
 import { STAGES } from './types'
 
@@ -64,9 +66,23 @@ export async function buildSvg(model: DiagramModel): Promise<{
   const layout = computeLayout(model)
   const photo = await fridgeDataUrl()
 
-  const left = layout.plateX0 - GUTTER - MARGIN
-  const top = -70
-  const width = layout.plateWidth + GUTTER + MARGIN * 2
+  // Bounds from the actual content, then centred. Deriving the frame from the
+  // plates alone left the sample box, the bias line and the date sticking out
+  // or shoved off-centre, depending on the diagram.
+  const contentLeft = Math.min(layout.plateX0 - GUTTER, layout.box.x)
+  const contentRight = Math.max(
+    layout.plateX0 + layout.plateWidth,
+    layout.box.x + layout.box.width,
+    ...model.components
+      .filter((c) => c.on === 'segment' && BIASED.includes(c.kind))
+      .map((c) => (componentXY(layout, model, c)?.x ?? 0) + 40),
+  )
+  const centre = (contentLeft + contentRight) / 2
+  const halfSpan = Math.max(contentRight - centre, centre - contentLeft) + MARGIN
+
+  const left = centre - halfSpan
+  const top = -78
+  const width = halfSpan * 2
   const height = layout.box.y + layout.box.height + MARGIN - top
 
   const parts: string[] = []
@@ -137,6 +153,34 @@ export async function buildSvg(model: DiagramModel): Promise<{
     parts.push(`<g transform="translate(${x - 22} ${y - 22})">${markup}</g>`)
   })
 
+  // branches off a line: a pump into a coupler, a chip into a readout
+  model.junctions.forEach((junction) => {
+    const a = portXY(layout, model, junction.from)
+    const b = portXY(layout, model, junction.to)
+    if (!a || !b) return
+    const midY = (a.y + b.y) / 2
+    parts.push(
+      `<path d="M${a.x} ${a.y} L${a.x} ${midY} L${b.x} ${midY} L${b.x} ${b.y}" stroke="#555f6b" stroke-width="2" fill="none"/>`,
+    )
+  })
+
+  // a HEMT's bias line up to room temperature
+  model.components.forEach((component) => {
+    if (component.on !== 'segment' || !BIASED.includes(component.kind)) return
+    const at = portXY(layout, model, {
+      type: 'component',
+      componentId: component.id,
+      port: 0,
+    })
+    if (!at) return
+    const x = at.x + 26
+    const topY = plateY(layout, STAGES[0]) - 26
+    parts.push(
+      `<path d="M${at.x} ${at.y} L${x} ${at.y} L${x} ${topY}" stroke="#555f6b" stroke-width="1.6" fill="none" stroke-dasharray="4 3"/>` +
+        `<circle cx="${x}" cy="${topY}" r="3" fill="#555f6b"/>`,
+    )
+  })
+
   // sample box and its ports
   const box = layout.box
   parts.push(
@@ -159,7 +203,7 @@ export async function buildSvg(model: DiagramModel): Promise<{
 
   // the date this diagram records
   parts.push(
-    `<text x="${layout.plateX0 + layout.plateWidth}" y="${top + 30}" text-anchor="end" font-size="13" font-weight="600" fill="#555f6b" font-family="sans-serif">${escapeXml(model.date)}</text>`,
+    `<text x="${contentRight}" y="${top + 30}" text-anchor="end" font-size="13" font-weight="600" fill="#555f6b" font-family="sans-serif">${escapeXml(model.date)}</text>`,
   )
 
   const svg =
@@ -212,7 +256,7 @@ export async function copyDiagram(model: DiagramModel): Promise<'html' | 'image'
   const { svg, width, height } = await buildSvg(model)
   const png = await rasterise(svg, width, height)
   const dataUrl = await blobToDataUrl(png)
-  const link = shareUrl(model)
+  const link = await shareUrl(model)
 
   const html =
     `<a href="${link}"><img src="${dataUrl}" alt="Cryogenic wiring, ${escapeXml(model.date)}" width="${width}"/></a>`
